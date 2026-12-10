@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="128" fill="#0D0D0D"/>
+  <defs>
+    <linearGradient id="orangeGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF8A00"/>
+      <stop offset="100%" stop-color="#FF5500"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#FF6A00" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <!-- Modern Knee Shield Icon -->
+  <g filter="url(#shadow)">
+    <!-- Outer Shield / Knee Protection Arc -->
+    <path d="M256 70 C330 70 410 100 410 180 C410 310 280 410 256 430 C232 410 102 310 102 180 C102 100 182 70 256 70 Z" fill="none" stroke="url(#orangeGlow)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    
+    <!-- Joint Patella Accent Ring -->
+    <circle cx="256" cy="220" r="48" fill="url(#orangeGlow)" />
+    
+    <!-- Anatomical Protection Arcs -->
+    <path d="M200 300 Q 256 340 312 300" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+    <path d="M220 140 L 292 140" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+  </g>
+</svg>

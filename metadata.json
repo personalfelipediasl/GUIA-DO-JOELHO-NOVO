@@ -1,0 +1,6 @@
+{
+  "name": "Guia do Joelho Novo",
+  "description": "Aplicativo PWA premium de interpretação de treinos de musculação e proteção do joelho.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
