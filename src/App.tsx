@@ -67,7 +67,8 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-white flex flex-col font-['Poppins',sans-serif] selection:bg-[#FF6A00] selection:text-white">
+    <div className="min-h-screen safe-top-offset bg-[#0D0D0D] text-white flex flex-col font-['Poppins',sans-serif] selection:bg-[#FF6A00] selection:text-white">
+      <div className="safe-top-bar" aria-hidden="true" />
       {/* Header - shown on all views except full welcome screen */}
       {currentView !== 'welcome' && (
         <Header
