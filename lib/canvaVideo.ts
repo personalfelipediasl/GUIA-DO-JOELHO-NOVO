@@ -1,0 +1,130 @@
+export interface ResolvedCanvaVideo {
+  mp4Url: string;
+  posterUrl?: string;
+}
+
+interface CacheEntry {
+  data: ResolvedCanvaVideo;
+  expiresAt: number;
+}
+
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes (Canva signed URLs last ~2.8h)
+const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<ResolvedCanvaVideo | null>>();
+
+const CANVA_DESIGN_REGEX =
+  /^https:\/\/(?:www\.)?canva\.com\/design\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)(?:\/|$|\?)/i;
+
+function unescapeJsonUrl(raw: string): string {
+  return raw
+    .replace(/\\u0026/g, '&')
+    .replace(/\\\//g, '/');
+}
+
+export function normalizeCanvaEmbedUrl(rawUrl: string): { cacheKey: string; embedUrl: string } | null {
+  const match = rawUrl.trim().match(CANVA_DESIGN_REGEX);
+  if (!match) return null;
+  const [, designId, shareToken] = match;
+  return {
+    cacheKey: `${designId}/${shareToken}`,
+    embedUrl: `https://www.canva.com/design/${designId}/${shareToken}/view?embed`,
+  };
+}
+
+export async function resolveCanvaVideo(
+  rawUrl: string,
+  qualityPreference: '720p' | '480p' = '720p'
+): Promise<ResolvedCanvaVideo | null> {
+  const normalized = normalizeCanvaEmbedUrl(rawUrl);
+  if (!normalized) return null;
+
+  const { cacheKey: baseKey, embedUrl } = normalized;
+  const cacheKey = `${baseKey}:${qualityPreference}`;
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const existingRequest = inFlight.get(cacheKey);
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const task = (async (): Promise<ResolvedCanvaVideo | null> => {
+    try {
+      const response = await fetch(embedUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!response.ok) return null;
+      const html = await response.text();
+
+      const qualityOrder =
+        qualityPreference === '480p'
+          ? ['480P', '720P', '240P', '1080P']
+          : ['720P', '480P', '1080P', '240P'];
+      const candidates: Array<{ url: string; quality: string }> = [];
+
+      const qualityRegex =
+        /"url":"(https:\/\/media\.canva\.com\/v2\/files\/[^"]+\.mp4[^"]*)"[^}]*"quality":"([^"]+)"/g;
+      for (const match of html.matchAll(qualityRegex)) {
+        candidates.push({
+          url: unescapeJsonUrl(match[1]),
+          quality: match[2],
+        });
+      }
+
+      let mp4Url: string | undefined;
+      for (const q of qualityOrder) {
+        const hit = candidates.find((c) => c.quality === q);
+        if (hit) {
+          mp4Url = hit.url;
+          break;
+        }
+      }
+
+      if (!mp4Url) {
+        const fallbackMatch = html.match(/https:\/\/media\.canva\.com\/v2\/files\/[^"\\]+\.mp4[^"\\]*/);
+        if (fallbackMatch) {
+          mp4Url = unescapeJsonUrl(fallbackMatch[0]);
+        }
+      }
+
+      if (!mp4Url) return null;
+
+      let posterUrl: string | undefined;
+      const posterMatch = html.match(
+        /"posterframes":\[\{"A":"(https:\/\/media\.canva\.com\/v2\/files\/[^"]+)"/
+      );
+      if (posterMatch) {
+        posterUrl = unescapeJsonUrl(posterMatch[1]);
+      } else {
+        const docImgMatch = html.match(
+          /https:\/\/media\.canva\.com\/v2\/document-image\/[^"\\]+/
+        );
+        if (docImgMatch) {
+          posterUrl = unescapeJsonUrl(docImgMatch[0]);
+        }
+      }
+
+      const result: ResolvedCanvaVideo = { mp4Url, posterUrl };
+      cache.set(cacheKey, {
+        data: result,
+        expiresAt: Date.now() + CACHE_TTL_MS,
+      });
+      return result;
+    } catch {
+      return null;
+    } finally {
+      inFlight.delete(cacheKey);
+    }
+  })();
+
+  inFlight.set(cacheKey, task);
+  return task;
+}
