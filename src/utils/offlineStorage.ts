@@ -10,8 +10,9 @@ import {
 } from '../data/appData';
 
 const DB_NAME = 'joelho-novo-offline-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const VIDEO_STORE = 'videos';
+const VIDEO_META_STORE = 'videoMeta';
 const SNAPSHOT_STORE = 'appSnapshot';
 const SYNC_COMPLETED_KEY = 'joelho_novo_offline_synced_v1';
 
@@ -22,6 +23,13 @@ interface StoredVideoRecord {
   posterBlob?: Blob;
   sizeBytes: number;
   updatedAt: number;
+}
+
+interface StoredVideoMeta {
+  key: string;
+  sizeBytes: number;
+  updatedAt: number;
+  posterBlob?: Blob;
 }
 
 export interface OfflineSyncState {
@@ -66,7 +74,11 @@ export function getAllOfflineCanvaUrls(): string[] {
   add(MASTER_LESSON_VIDEO_URL);
 
   for (const ex of EXERCISES_DATABASE) {
-    if (ex.category === 'unilaterais' || ex.category === 'estabilidade' || ex.category === 'extensao_joelho') {
+    if (
+      ex.category === 'unilaterais' ||
+      ex.category === 'estabilidade' ||
+      ex.category === 'extensao_joelho'
+    ) {
       continue;
     }
     add(ex.videoUrl);
@@ -79,8 +91,11 @@ export function getAllOfflineCanvaUrls(): string[] {
   return urls;
 }
 
-// Persistent session cache of Blob object URLs so players reuse fast local streams without flicker
-const objectUrlCache = new Map<string, { mp4Url: string; posterUrl?: string }>();
+// Reference-counted session object URL cache so Blob URLs are immediately revoked when no player mounts them
+const activeObjectUrls = new Map<
+  string,
+  { mp4Url: string; posterUrl?: string; refCount: number }
+>();
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -94,17 +109,46 @@ function openOfflineDb(): Promise<IDBDatabase> {
     }
 
     const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
+      const tx = request.transaction;
+
       if (!db.objectStoreNames.contains(VIDEO_STORE)) {
         db.createObjectStore(VIDEO_STORE, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(VIDEO_META_STORE)) {
+        db.createObjectStore(VIDEO_META_STORE, { keyPath: 'key' });
       }
       if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
         db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'key' });
       }
+
+      // Migrate v1 videos metadata one record at a time via cursor so large MP4 blobs are never buffered at once
+      if (event.oldVersion < 2 && tx && db.objectStoreNames.contains(VIDEO_STORE)) {
+        const videoStore = tx.objectStore(VIDEO_STORE);
+        const metaStore = tx.objectStore(VIDEO_META_STORE);
+        const cursorReq = videoStore.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) return;
+          const record = cursor.value as StoredVideoRecord;
+          if (record?.key) {
+            metaStore.put({
+              key: record.key,
+              sizeBytes: record.sizeBytes || record.mp4Blob?.size || 0,
+              updatedAt: record.updatedAt || Date.now(),
+              posterBlob: record.posterBlob,
+            } satisfies StoredVideoMeta);
+          }
+          cursor.continue();
+        };
+      }
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('Failed to open offline database'));
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error || new Error('Failed to open offline database'));
+    };
   });
 
   return dbPromise;
@@ -136,14 +180,24 @@ export async function persistAppDataSnapshot(): Promise<void> {
   }
 }
 
-export async function getOfflineVideo(
+function ensureMp4MimeBlob(blob: Blob): Blob {
+  if (blob.type && blob.type.toLowerCase().startsWith('video/')) {
+    return blob;
+  }
+  return new Blob([blob], { type: 'video/mp4' });
+}
+
+export async function acquireOfflineVideo(
   rawUrl: string
 ): Promise<{ mp4Url: string; posterUrl?: string } | null> {
   const key = extractCanvaVideoKey(rawUrl);
   if (!key) return null;
 
-  const inMemory = objectUrlCache.get(key);
-  if (inMemory) return inMemory;
+  const existing = activeObjectUrls.get(key);
+  if (existing) {
+    existing.refCount += 1;
+    return { mp4Url: existing.mp4Url, posterUrl: existing.posterUrl };
+  }
 
   try {
     const db = await openOfflineDb();
@@ -156,24 +210,65 @@ export async function getOfflineVideo(
 
     if (!record || !record.mp4Blob) return null;
 
-    const mp4Url = URL.createObjectURL(record.mp4Blob);
+    // Re-check in case another parallel call acquired it while waiting for IndexedDB
+    const raced = activeObjectUrls.get(key);
+    if (raced) {
+      raced.refCount += 1;
+      return { mp4Url: raced.mp4Url, posterUrl: raced.posterUrl };
+    }
+
+    const mp4Url = URL.createObjectURL(ensureMp4MimeBlob(record.mp4Blob));
     const posterUrl = record.posterBlob ? URL.createObjectURL(record.posterBlob) : undefined;
-    const entry = { mp4Url, posterUrl };
-    objectUrlCache.set(key, entry);
-    return entry;
+    activeObjectUrls.set(key, { mp4Url, posterUrl, refCount: 1 });
+    return { mp4Url, posterUrl };
   } catch {
     return null;
   }
 }
 
+export function releaseOfflineVideo(rawUrl?: string): void {
+  const key = extractCanvaVideoKey(rawUrl);
+  if (!key) return;
+  const entry = activeObjectUrls.get(key);
+  if (!entry) return;
+
+  entry.refCount -= 1;
+  if (entry.refCount <= 0) {
+    try {
+      URL.revokeObjectURL(entry.mp4Url);
+      if (entry.posterUrl) URL.revokeObjectURL(entry.posterUrl);
+    } catch {
+      // Ignore revoke errors
+    }
+    activeObjectUrls.delete(key);
+  }
+}
+
+// Backwards-compatible alias that acquires a ref-counted offline URL
+export async function getOfflineVideo(
+  rawUrl: string
+): Promise<{ mp4Url: string; posterUrl?: string } | null> {
+  return acquireOfflineVideo(rawUrl);
+}
+
 async function hasStoredVideo(key: string): Promise<boolean> {
-  if (objectUrlCache.has(key)) return true;
+  if (activeObjectUrls.has(key)) return true;
   try {
     const db = await openOfflineDb();
     return await new Promise<boolean>((resolve) => {
-      const tx = db.transaction(VIDEO_STORE, 'readonly');
-      const req = tx.objectStore(VIDEO_STORE).getKey(key);
-      req.onsuccess = () => resolve(req.result !== undefined);
+      const tx = db.transaction(VIDEO_META_STORE, 'readonly');
+      const req = tx.objectStore(VIDEO_META_STORE).getKey(key);
+      req.onsuccess = () => {
+        if (req.result !== undefined) {
+          resolve(true);
+          return;
+        }
+        // Fallback check on main video store
+        const vtx = db.transaction(VIDEO_STORE, 'readonly');
+        const vreq = vtx.objectStore(VIDEO_STORE).getKey(key);
+        vreq.onsuccess = () => resolve(vreq.result !== undefined);
+        vreq.onerror = () => resolve(false);
+      };
       req.onerror = () => resolve(false);
     });
   } catch {
@@ -184,18 +279,17 @@ async function hasStoredVideo(key: string): Promise<boolean> {
 async function saveVideoRecord(record: StoredVideoRecord): Promise<void> {
   const db = await openOfflineDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(VIDEO_STORE, 'readwrite');
+    const tx = db.transaction([VIDEO_STORE, VIDEO_META_STORE], 'readwrite');
     tx.objectStore(VIDEO_STORE).put(record);
+    tx.objectStore(VIDEO_META_STORE).put({
+      key: record.key,
+      sizeBytes: record.sizeBytes,
+      updatedAt: record.updatedAt,
+      posterBlob: record.posterBlob,
+    } satisfies StoredVideoMeta);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-
-  if (!objectUrlCache.has(record.key)) {
-    objectUrlCache.set(record.key, {
-      mp4Url: URL.createObjectURL(record.mp4Blob),
-      posterUrl: record.posterBlob ? URL.createObjectURL(record.posterBlob) : undefined,
-    });
-  }
 }
 
 export async function cacheCanvaVideoFromStream(
@@ -210,8 +304,9 @@ export async function cacheCanvaVideoFromStream(
   try {
     const mp4Response = await fetch(mp4Url);
     if (!mp4Response.ok) return false;
-    const mp4Blob = await mp4Response.blob();
-    if (!mp4Blob.size) return false;
+    const rawBlob = await mp4Response.blob();
+    if (!rawBlob.size) return false;
+    const mp4Blob = ensureMp4MimeBlob(rawBlob);
 
     let posterBlob: Blob | undefined;
     if (posterUrl) {
@@ -275,19 +370,20 @@ export async function refreshOfflineInventory(): Promise<OfflineSyncState> {
   const urls = getAllOfflineCanvaUrls();
   try {
     const db = await openOfflineDb();
-    const records = await new Promise<StoredVideoRecord[]>((resolve, reject) => {
-      const tx = db.transaction(VIDEO_STORE, 'readonly');
-      const req = tx.objectStore(VIDEO_STORE).getAll();
-      req.onsuccess = () => resolve((req.result || []) as StoredVideoRecord[]);
+    // Read ONLY lightweight metadata (no heavy MP4 blobs loaded into RAM!)
+    const metas = await new Promise<StoredVideoMeta[]>((resolve, reject) => {
+      const tx = db.transaction(VIDEO_META_STORE, 'readonly');
+      const req = tx.objectStore(VIDEO_META_STORE).getAll();
+      req.onsuccess = () => resolve((req.result || []) as StoredVideoMeta[]);
       req.onerror = () => reject(req.error);
     });
 
-    const cachedKeySet = new Set(records.map((r) => r.key));
+    const cachedKeySet = new Set(metas.map((r) => r.key));
     const cachedCount = urls.filter((u) => {
       const key = extractCanvaVideoKey(u);
       return key ? cachedKeySet.has(key) : false;
     }).length;
-    const totalBytes = records.reduce((acc, r) => acc + (r.sizeBytes || 0), 0);
+    const totalBytes = metas.reduce((acc, r) => acc + (r.sizeBytes || 0), 0);
 
     syncState = {
       ...syncState,
@@ -297,7 +393,7 @@ export async function refreshOfflineInventory(): Promise<OfflineSyncState> {
       isComplete: cachedCount >= urls.length && urls.length > 0,
       lastSyncedAt:
         Number(localStorage.getItem(SYNC_COMPLETED_KEY)) ||
-        (records.length ? Math.max(...records.map((r) => r.updatedAt)) : null),
+        (metas.length ? Math.max(...metas.map((r) => r.updatedAt)) : null),
     };
   } catch {
     // Keep default state
@@ -314,13 +410,16 @@ export async function syncAllOfflineData(): Promise<OfflineSyncState> {
   activeSyncPromise = (async () => {
     const urls = getAllOfflineCanvaUrls();
 
-    // Ask browser for persistent storage so iOS/Android won't evict offline videos
     if (navigator.storage?.persist) {
       navigator.storage.persist().catch(() => {});
     }
 
     await persistAppDataSnapshot();
     await refreshOfflineInventory();
+
+    if (syncState.isComplete) {
+      return { ...syncState };
+    }
 
     if (!navigator.onLine) {
       syncState = {
@@ -340,7 +439,6 @@ export async function syncAllOfflineData(): Promise<OfflineSyncState> {
     };
     emitState();
 
-    // Determine missing videos
     const missingUrls: string[] = [];
     for (const url of urls) {
       const key = extractCanvaVideoKey(url);
@@ -349,54 +447,48 @@ export async function syncAllOfflineData(): Promise<OfflineSyncState> {
       }
     }
 
-    // Download 3 videos in parallel using compact 480p stream for fast mobile storage
-    const CONCURRENCY = 3;
-    let cursor = 0;
+    // Sequential 1-at-a-time download keeps mobile RAM and network completely smooth
+    for (const embedUrl of missingUrls) {
+      if (!navigator.onLine) break;
+      const key = extractCanvaVideoKey(embedUrl);
+      if (!key) continue;
 
-    const worker = async () => {
-      while (cursor < missingUrls.length) {
-        if (!navigator.onLine) break;
-        const idx = cursor++;
-        const embedUrl = missingUrls[idx];
-        const key = extractCanvaVideoKey(embedUrl);
-        if (!key) continue;
+      try {
+        const apiRes = await fetch(
+          `/api/canva-video?url=${encodeURIComponent(embedUrl)}&quality=480p`
+        );
+        if (!apiRes.ok) {
+          syncState = { ...syncState, failedVideos: syncState.failedVideos + 1 };
+          emitState();
+          continue;
+        }
 
-        try {
-          const apiRes = await fetch(
-            `/api/canva-video?url=${encodeURIComponent(embedUrl)}&quality=480p`
-          );
-          if (!apiRes.ok) {
-            syncState = { ...syncState, failedVideos: syncState.failedVideos + 1 };
-            emitState();
-            continue;
-          }
+        const resolved = (await apiRes.json()) as { mp4Url?: string; posterUrl?: string };
+        if (!resolved?.mp4Url) {
+          syncState = { ...syncState, failedVideos: syncState.failedVideos + 1 };
+          emitState();
+          continue;
+        }
 
-          const resolved = (await apiRes.json()) as { mp4Url?: string; posterUrl?: string };
-          if (!resolved?.mp4Url) {
-            syncState = { ...syncState, failedVideos: syncState.failedVideos + 1 };
-            emitState();
-            continue;
-          }
-
-          const saved = await cacheCanvaVideoFromStream(
-            embedUrl,
-            resolved.mp4Url,
-            resolved.posterUrl
-          );
-          if (saved) {
-            await refreshOfflineInventory();
-          } else {
-            syncState = { ...syncState, failedVideos: syncState.failedVideos + 1 };
-            emitState();
-          }
-        } catch {
+        const saved = await cacheCanvaVideoFromStream(
+          embedUrl,
+          resolved.mp4Url,
+          resolved.posterUrl
+        );
+        if (saved) {
+          await refreshOfflineInventory();
+        } else {
           syncState = { ...syncState, failedVideos: syncState.failedVideos + 1 };
           emitState();
         }
+      } catch {
+        syncState = { ...syncState, failedVideos: syncState.failedVideos + 1 };
+        emitState();
       }
-    };
 
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, missingUrls.length)) }, worker));
+      // Brief yield between downloads so UI scrolling & video playback stay fluid
+      await new Promise((r) => setTimeout(r, 150));
+    }
 
     await refreshOfflineInventory();
 

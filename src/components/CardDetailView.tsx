@@ -24,7 +24,7 @@ import {
 } from './VideoPlayerModal';
 import { AssistantDecisionTree } from './AssistantDecisionTree';
 import { ChecklistTool } from './ChecklistTool';
-import { getOfflineVideo } from '../utils/offlineStorage';
+import { releaseOfflineVideo } from '../utils/offlineStorage';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 
 const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boolean }> = ({
@@ -57,7 +57,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
           if (!mountTimer) {
             mountTimer = window.setTimeout(() => {
               setIsVisible(true);
-            }, 120);
+            }, 80);
           }
         } else {
           if (mountTimer) {
@@ -67,7 +67,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
           setIsVisible(false);
         }
       },
-      { root: null, rootMargin: '40px 0px', threshold: 0.15 }
+      { root: null, rootMargin: '0px', threshold: 0.1 }
     );
 
     observer.observe(el);
@@ -79,35 +79,36 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
 
   useEffect(() => {
     if (!isCanvaEmbed) return;
-    let cancelled = false;
 
-    const cached = getCachedCanvaMedia(embedSrc);
-    if (cached) {
-      setResolvedCanva(cached);
-      setCanvaResolveDone(true);
+    if (!isVisible) {
+      setResolvedCanva(null);
+      setCanvaResolveDone(false);
       return;
     }
 
-    // Check IndexedDB offline storage immediately even before scrolling stops
-    getOfflineVideo(embedSrc).then((offline) => {
-      if (cancelled) return;
-      if (offline) {
-        setResolvedCanva(offline);
-        setCanvaResolveDone(true);
+    let cancelled = false;
+    let acquiredOffline = false;
+    setCanvaResolveDone(false);
+
+    resolveCanvaMedia(embedSrc).then((res) => {
+      if (cancelled) {
+        if (res?.isOfflineBlob) {
+          releaseOfflineVideo(embedSrc);
+        }
         return;
       }
-
-      if (!isVisible) return;
-      setCanvaResolveDone(false);
-      resolveCanvaMedia(embedSrc).then((res) => {
-        if (cancelled) return;
-        setResolvedCanva(res);
-        setCanvaResolveDone(true);
-      });
+      if (res?.isOfflineBlob) {
+        acquiredOffline = true;
+      }
+      setResolvedCanva(res);
+      setCanvaResolveDone(true);
     });
 
     return () => {
       cancelled = true;
+      if (acquiredOffline) {
+        releaseOfflineVideo(embedSrc);
+      }
     };
   }, [isVisible, isCanvaEmbed, embedSrc]);
 
@@ -246,13 +247,6 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
 
   // Card 7 Interactive Calculator
   const [progressionMetric, setProgressionMetric] = useState<'carga' | 'amplitude' | 'volume' | 'frequencia' | 'velocidade'>('carga');
-
-  // Prefetch Aula Mestre MP4 stream when Padrões de Movimento opens so modal starts instantly
-  useEffect(() => {
-    if (card.slug === 'padroes-de-movimento') {
-      resolveCanvaMedia(MASTER_LESSON_VIDEO_URL);
-    }
-  }, [card.slug]);
 
   const filteredExercises = EXERCISES_DATABASE.filter(ex => {
     if (ex.category === 'unilaterais' || ex.category === 'estabilidade' || ex.category === 'extensao_joelho') return false;
