@@ -1,11 +1,5 @@
 import { CardItem, Exercise, FAQItem, AssistantQuestion } from '../types';
 
-export const INTRO_VIDEO_URL =
-  'https://www.canva.com/design/DAHZNUPpevg/SQT7by0KZ9IJ5lAIReP-mg/view?embed';
-
-export const MASTER_LESSON_VIDEO_URL =
-  'https://www.canva.com/design/DAHdWcqJ_A4/QWumSleWgKonjXDoxlsO9Q/view?embed';
-
 export const APP_CARDS: CardItem[] = [
   {
     id: 1,

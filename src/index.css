@@ -1,34 +1,5 @@
 @import "tailwindcss";
 
-:root {
-  --safe-top: env(safe-area-inset-top, 0px);
-}
-
-@media (max-width: 768px) {
-  :root {
-    --safe-top: max(env(safe-area-inset-top, 0px), 16px);
-  }
-}
-
-.safe-top-bar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--safe-top);
-  background-color: #000000;
-  z-index: 60;
-  pointer-events: none;
-}
-
-.safe-top-offset {
-  padding-top: var(--safe-top);
-}
-
-.sticky-safe-top {
-  top: var(--safe-top);
-}
-
 @keyframes fadeIn {
   from {
     opacity: 0;

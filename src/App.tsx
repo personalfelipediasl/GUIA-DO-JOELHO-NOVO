@@ -9,20 +9,23 @@ import { AssistantDecisionTree } from './components/AssistantDecisionTree';
 import { ChecklistTool } from './components/ChecklistTool';
 import { PwaInstallModal } from './components/PwaInstallModal';
 import { AssistantFloatingButton } from './components/AssistantFloatingButton';
-import { OfflineIndicator } from './components/OfflineIndicator';
-import { usePWAInstall } from './hooks/usePWAInstall';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('welcome');
   const [selectedCard, setSelectedCard] = useState<CardItem | null>(null);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
-  const { isInstalled: isPwaInstalled } = usePWAInstall();
+  const [isPwaInstalled, setIsPwaInstalled] = useState<boolean>(false);
 
   useEffect(() => {
     // Check if user previously opened app
     const hasStarted = localStorage.getItem('joelho_novo_has_started');
     if (hasStarted === 'true') {
       setCurrentView('home');
+    }
+
+    // Check PWA display mode
+    if (window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone) {
+      setIsPwaInstalled(true);
     }
   }, []);
 
@@ -64,8 +67,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen safe-top-offset bg-[#0D0D0D] text-white flex flex-col font-['Poppins',sans-serif] selection:bg-[#FF6A00] selection:text-white">
-      <div className="safe-top-bar" aria-hidden="true" />
+    <div className="min-h-screen bg-[#0D0D0D] text-white flex flex-col font-['Poppins',sans-serif] selection:bg-[#FF6A00] selection:text-white">
       {/* Header - shown on all views except full welcome screen */}
       {currentView !== 'welcome' && (
         <Header
@@ -75,9 +77,6 @@ export default function App() {
           isPwaInstalled={isPwaInstalled}
         />
       )}
-
-      {/* Offline & Local Download Status Banner */}
-      <OfflineIndicator />
 
       {/* Main View Router */}
       <main className="flex-1 w-full">
