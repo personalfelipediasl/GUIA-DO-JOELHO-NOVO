@@ -100,11 +100,7 @@ export function getAllOfflineCanvaUrls(): string[] {
   return urls;
 }
 
-// Reference-counted fallback Blob URLs (used only when Service Worker controller is not yet controlling)
-const activeObjectUrls = new Map<
-  string,
-  { mp4Url: string; posterUrl?: string; refCount: number }
->();
+// Offline media relies solely on persistent Service Worker CacheStorage HTTP 206 streaming (never session blob: URLs)
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -239,101 +235,42 @@ export async function acquireOfflineVideo(
   const key = extractCanvaVideoKey(rawUrl);
   if (!key) return null;
 
-  // 1. Best path: Service Worker CacheStorage + 206 Partial Content Range streaming (zero RAM bloat, native iOS/Android)
   const swReady = typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
-  if (swReady && typeof caches !== 'undefined') {
-    try {
-      const cache = await caches.open(OFFLINE_VIDEO_CACHE);
-      const videoPath = getOfflineVideoCachePath(key);
-      const posterPath = getOfflinePosterCachePath(key);
-      const match = await cache.match(videoPath);
-      if (match) {
-        const posterMatch = await cache.match(posterPath);
-        return {
-          mp4Url: videoPath,
-          posterUrl: posterMatch ? posterPath : undefined,
-          isBlobUrl: false,
-        };
-      }
-    } catch {
-      // Fall through to IndexedDB fallback
-    }
-  }
-
-  // 2. Fallback: IndexedDB Blob record (and promote to CacheStorage for future SW Range streaming)
-  const existing = activeObjectUrls.get(key);
-  if (existing) {
-    existing.refCount += 1;
-    return { mp4Url: existing.mp4Url, posterUrl: existing.posterUrl, isBlobUrl: true };
+  if (!swReady || typeof caches === 'undefined') {
+    return null;
   }
 
   try {
-    const db = await openOfflineDb();
-    const record = await new Promise<StoredVideoRecord | undefined>((resolve, reject) => {
-      const tx = db.transaction(VIDEO_STORE, 'readonly');
-      const req = tx.objectStore(VIDEO_STORE).get(key);
-      req.onsuccess = () => resolve(req.result as StoredVideoRecord | undefined);
-      req.onerror = () => reject(req.error);
-    });
-
-    if (!record || !record.mp4Blob) return null;
-
-    if (swReady) {
-      const storedInCache = await putVideoInCacheStorage(key, record.mp4Blob, record.posterBlob);
-      if (storedInCache) {
-        const dtx = db.transaction(VIDEO_STORE, 'readwrite');
-        dtx.objectStore(VIDEO_STORE).delete(key);
-        return {
-          mp4Url: getOfflineVideoCachePath(key),
-          posterUrl: record.posterBlob ? getOfflinePosterCachePath(key) : undefined,
-          isBlobUrl: false,
-        };
+    const cache = await caches.open(OFFLINE_VIDEO_CACHE);
+    const videoPath = getOfflineVideoCachePath(key);
+    const posterPath = getOfflinePosterCachePath(key);
+    const match = await cache.match(videoPath);
+    if (match) {
+      const contentLen = Number(match.headers.get('content-length') || 0);
+      if (contentLen <= 0) {
+        await cache.delete(videoPath).catch(() => {});
+        return null;
       }
+      const posterMatch = await cache.match(posterPath);
+      return {
+        mp4Url: videoPath,
+        posterUrl: posterMatch ? posterPath : undefined,
+        isBlobUrl: false,
+      };
     }
-
-    const raced = activeObjectUrls.get(key);
-    if (raced) {
-      raced.refCount += 1;
-      return { mp4Url: raced.mp4Url, posterUrl: raced.posterUrl, isBlobUrl: true };
-    }
-
-    const mp4Url = URL.createObjectURL(ensureMp4MimeBlob(record.mp4Blob));
-    const posterUrl = record.posterBlob ? URL.createObjectURL(record.posterBlob) : undefined;
-    activeObjectUrls.set(key, { mp4Url, posterUrl, refCount: 1 });
-    return { mp4Url, posterUrl, isBlobUrl: true };
   } catch {
-    return null;
+    // Ignore CacheStorage read error
   }
+
+  return null;
 }
 
-export function releaseOfflineVideo(rawUrl?: string): void {
-  const key = extractCanvaVideoKey(rawUrl);
-  if (!key) return;
-  const entry = activeObjectUrls.get(key);
-  if (!entry) return;
-
-  entry.refCount -= 1;
-  if (entry.refCount <= 0) {
-    try {
-      URL.revokeObjectURL(entry.mp4Url);
-      if (entry.posterUrl) URL.revokeObjectURL(entry.posterUrl);
-    } catch {
-      // Ignore revoke errors
-    }
-    activeObjectUrls.delete(key);
-  }
+export function releaseOfflineVideo(_rawUrl?: string): void {
+  // No ephemeral blob: object URLs to revoke
 }
 
 export function releaseAllActiveOfflineVideos(): void {
-  for (const [key, entry] of activeObjectUrls.entries()) {
-    try {
-      URL.revokeObjectURL(entry.mp4Url);
-      if (entry.posterUrl) URL.revokeObjectURL(entry.posterUrl);
-    } catch {
-      // Ignore revoke errors
-    }
-    activeObjectUrls.delete(key);
-  }
+  // No ephemeral blob: object URLs to revoke
 }
 
 async function hasStoredVideo(key: string): Promise<boolean> {
@@ -448,7 +385,7 @@ export async function cacheCanvaVideoFromStream(
           storedSize = len > 0 ? len : (await checkResp?.arrayBuffer())?.byteLength || 0;
         }
 
-        if (storedSize <= 0) {
+        if (storedSize <= 0 || (contentLengthHeader > 0 && storedSize !== contentLengthHeader)) {
           await cache.delete(getOfflineVideoCachePath(key));
           return false;
         }

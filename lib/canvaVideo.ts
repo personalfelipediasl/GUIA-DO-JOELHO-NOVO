@@ -31,6 +31,20 @@ export function normalizeCanvaEmbedUrl(rawUrl: string): { cacheKey: string; embe
   };
 }
 
+const SIGNED_URL_BUFFER_MS = 10 * 60 * 1000;
+
+function isSignedMp4NearExpiry(mp4Url?: string): boolean {
+  if (!mp4Url) return true;
+  try {
+    const parsed = new URL(mp4Url);
+    const exp = Number(parsed.searchParams.get('exp'));
+    if (!Number.isFinite(exp) || exp <= 0) return false;
+    return exp * 1000 - SIGNED_URL_BUFFER_MS <= Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveCanvaVideo(
   rawUrl: string,
   qualityPreference: '720p' | '480p' = '480p',
@@ -43,9 +57,10 @@ export async function resolveCanvaVideo(
   const cacheKey = `${baseKey}:${qualityPreference}`;
   if (!forceRefresh) {
     const cached = cache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
+    if (cached && cached.expiresAt > Date.now() && !isSignedMp4NearExpiry(cached.data.mp4Url)) {
       return cached.data;
     }
+    cache.delete(cacheKey);
   } else {
     cache.delete(cacheKey);
   }

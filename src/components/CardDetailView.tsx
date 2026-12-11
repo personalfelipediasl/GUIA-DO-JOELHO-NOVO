@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Play, ShieldAlert, Sparkles, CheckCircle2, 
-  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity, WifiOff
+  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity
 } from 'lucide-react';
 import { CardItem, Exercise, ViewMode } from '../types';
 import {
@@ -22,6 +22,7 @@ import {
   invalidateCanvaMediaCache,
   isCanvaSignedUrlExpired,
   MinimalDirectVideoPlayer,
+  VideoLoadErrorFallback,
   ResolvedCanvaMedia,
 } from './VideoPlayerModal';
 import { AssistantDecisionTree } from './AssistantDecisionTree';
@@ -39,8 +40,8 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const retryCountRef = useRef<number>(0);
   const [hasEnteredViewport, setHasEnteredViewport] = useState(false);
-  const [pendingPlayOnResolve, setPendingPlayOnResolve] = useState(false);
-  const pendingPlayRef = useRef(false);
+  const [isNearViewport, setIsNearViewport] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [resolveNonce, setResolveNonce] = useState(0);
   const isDirectVideo = isDirectVideoUrl(videoUrl);
   const embedSrc = getEmbedUrl(videoUrl, loop, false);
@@ -54,30 +55,28 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
 
   useEffect(() => {
     retryCountRef.current = 0;
-    pendingPlayRef.current = false;
-    setPendingPlayOnResolve(false);
+    setIsPlaying(false);
   }, [embedSrc]);
 
   useEffect(() => {
-    if (hasEnteredViewport) return;
     const el = containerRef.current;
     if (!el) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
+        setIsNearViewport(entry.isIntersecting);
         if (entry.isIntersecting) {
           setHasEnteredViewport(true);
-          observer.disconnect();
         }
       },
-      { root: null, rootMargin: '120px 0px', threshold: 0 }
+      { root: null, rootMargin: '450px 0px', threshold: 0 }
     );
 
     observer.observe(el);
     return () => {
       observer.disconnect();
     };
-  }, [videoUrl, hasEnteredViewport]);
+  }, [videoUrl]);
 
   useEffect(() => {
     if (!isCanvaEmbed || !hasEnteredViewport) return;
@@ -90,13 +89,16 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
         setCanvaResolveDone(true);
         return;
       }
+      if (!isOnline && resolvedCanva?.mp4Url && !isCanvaSignedUrlExpired(resolvedCanva.mp4Url)) {
+        return;
+      }
     }
 
     let cancelled = false;
     let acquiredOffline = false;
     setCanvaResolveDone(false);
 
-    resolveCanvaMedia(embedSrc, { forceRefresh, priority: pendingPlayRef.current }).then((res) => {
+    resolveCanvaMedia(embedSrc, { forceRefresh, priority: forceRefresh }).then((res) => {
       if (cancelled) {
         if (res?.isOfflineBlob) {
           releaseOfflineVideo(embedSrc);
@@ -123,8 +125,6 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
     if (isOnline && retryCountRef.current < 2) {
       retryCountRef.current += 1;
       invalidateCanvaMediaCache(embedSrc);
-      pendingPlayRef.current = true;
-      setPendingPlayOnResolve(true);
       setResolvedCanva(null);
       setCanvaResolveDone(false);
       setResolveNonce((n) => n + 1);
@@ -133,6 +133,16 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
     setResolvedCanva(null);
     setCanvaResolveDone(true);
   }, [isCanvaEmbed, isOnline, embedSrc]);
+
+  const handleManualRetry = useCallback(() => {
+    retryCountRef.current = 0;
+    invalidateCanvaMediaCache(embedSrc);
+    setHasEnteredViewport(true);
+    setIsNearViewport(true);
+    setResolvedCanva(null);
+    setCanvaResolveDone(false);
+    setResolveNonce((n) => n + 1);
+  }, [embedSrc]);
 
   const handleResumeCheck = useCallback(() => {
     if (
@@ -202,64 +212,53 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
     iframeWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'ended' }), '*');
   };
 
-  const handleDeactivate = useCallback(() => {
-    pendingPlayRef.current = false;
-    setPendingPlayOnResolve(false);
-  }, []);
+  const shouldMountPlayer = isNearViewport || isPlaying;
 
   return (
     <div ref={containerRef} className="space-y-2 pt-1">
       {!hasEnteredViewport || (isCanvaEmbed && !canvaResolveDone) ? (
-        <button
-          type="button"
-          onClick={() => {
-            pendingPlayRef.current = true;
-            setPendingPlayOnResolve(true);
-            setHasEnteredViewport(true);
-          }}
-          aria-label={`Reproduzir ${title}`}
-          className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2 text-zinc-400 hover:border-[#FF6A00]/40 transition-colors cursor-pointer group"
-        >
-          {pendingPlayOnResolve ? (
-            <>
-              <div className="w-10 h-10 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
-              <span className="text-[11px] font-medium text-zinc-400">Preparando vídeo...</span>
-            </>
-          ) : (
-            <span className="w-14 h-14 rounded-full bg-black/75 group-hover:bg-[#FF6A00] text-white flex items-center justify-center transition-colors shadow-xl border border-white/20">
-              <Play className="w-6 h-6 fill-white ml-0.5" />
-            </span>
-          )}
-        </button>
-      ) : isDirectVideo ? (
-        <MinimalDirectVideoPlayer
-          src={videoUrl}
-          title={title}
-          loop={loop}
-          autoplay={pendingPlayOnResolve}
-          lazyMount={true}
-          onDeactivate={handleDeactivate}
-        />
-      ) : resolvedCanva?.mp4Url ? (
-        <MinimalDirectVideoPlayer
-          src={resolvedCanva.mp4Url}
-          poster={resolvedCanva.posterUrl}
-          title={title}
-          loop={loop}
-          autoplay={pendingPlayOnResolve}
-          lazyMount={true}
-          onDeactivate={handleDeactivate}
-          onResumeCheck={handleResumeCheck}
-          onError={handleCanvaPlaybackError}
-        />
-      ) : !isOnline ? (
-        <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2 p-4 text-center text-zinc-400">
-          <WifiOff className="w-7 h-7 text-amber-400" />
-          <span className="text-xs font-semibold text-white">Vídeo indisponível offline</span>
-          <span className="text-[11px] text-zinc-400 max-w-xs">
-            Conecte-se à internet para carregar ou concluir o download offline dos vídeos no aparelho.
-          </span>
+        <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2 text-zinc-400">
+          <div className="w-8 h-8 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
+          <span className="text-[11px] font-medium text-zinc-400">Carregando vídeo...</span>
         </div>
+      ) : isDirectVideo ? (
+        shouldMountPlayer ? (
+          <MinimalDirectVideoPlayer
+            src={videoUrl}
+            title={title}
+            loop={loop}
+            onPlayingChange={setIsPlaying}
+          />
+        ) : (
+          <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10" />
+        )
+      ) : resolvedCanva?.mp4Url ? (
+        shouldMountPlayer ? (
+          <MinimalDirectVideoPlayer
+            src={resolvedCanva.mp4Url}
+            poster={resolvedCanva.posterUrl}
+            title={title}
+            loop={loop}
+            onPlayingChange={setIsPlaying}
+            onResumeCheck={handleResumeCheck}
+            onError={handleCanvaPlaybackError}
+            onRetry={handleManualRetry}
+          />
+        ) : (
+          <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10">
+            {resolvedCanva.posterUrl && (
+              <img
+                src={resolvedCanva.posterUrl}
+                alt={title}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-contain"
+              />
+            )}
+          </div>
+        )
+      ) : isCanvaEmbed ? (
+        <VideoLoadErrorFallback onRetry={handleManualRetry} />
       ) : (
         <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
           <iframe

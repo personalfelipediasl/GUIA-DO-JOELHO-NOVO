@@ -64,21 +64,8 @@ export function usePWAInstall() {
   useEffect(() => {
     persistAppDataSnapshot();
 
-    let startupTimer: number | undefined;
-    // When opened in standalone mode (including iOS Home Screen), automatically ensure all data & videos are saved offline
     if (isStandaloneMode()) {
       setIsInstalled(true);
-      startupTimer = window.setTimeout(() => {
-        const hasPlayingVideo = Array.from(document.querySelectorAll('video')).some(
-          (v) => !v.paused && !v.ended
-        );
-        if (hasPlayingVideo) return;
-        refreshOfflineInventory().then((inv) => {
-          if (!inv.isComplete && navigator.onLine) {
-            syncAllOfflineData();
-          }
-        });
-      }, 6000);
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -89,15 +76,13 @@ export function usePWAInstall() {
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setDeferredPrompt(null);
-      // Immediately store all app data and videos locally when installed
-      syncAllOfflineData();
+      persistAppDataSnapshot();
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
-      if (startupTimer) window.clearTimeout(startupTimer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
@@ -110,7 +95,7 @@ export function usePWAInstall() {
     setDeferredPrompt(null);
     if (outcome === 'accepted') {
       setIsInstalled(true);
-      syncAllOfflineData();
+      persistAppDataSnapshot();
       return true;
     }
     return false;

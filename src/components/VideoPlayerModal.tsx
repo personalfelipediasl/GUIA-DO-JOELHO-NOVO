@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
-import { flushSync } from 'react-dom';
-import { X, CheckCircle, Play, Compass, ArrowRight, WifiOff } from 'lucide-react';
+import { X, CheckCircle, Play, Compass, ArrowRight, RotateCw } from 'lucide-react';
 import {
   acquireOfflineVideo,
   releaseOfflineVideo,
@@ -175,8 +174,8 @@ export interface ResolvedCanvaMedia {
 }
 
 const REMOTE_CACHE_TTL_MS = 25 * 60 * 1000;
-const SIGNED_URL_SAFETY_BUFFER_MS = 2 * 60 * 1000;
-const API_RESOLVE_TIMEOUT_MS = 4500;
+const SIGNED_URL_SAFETY_BUFFER_MS = 10 * 60 * 1000;
+const API_RESOLVE_TIMEOUT_MS = 5000;
 const MAX_CONCURRENT_API_RESOLVES = 2;
 const remoteCanvaMediaCache = new Map<string, { data: ResolvedCanvaMedia; expiresAt: number }>();
 const clientCanvaMediaInFlight = new Map<string, Promise<ResolvedCanvaMedia | null>>();
@@ -330,37 +329,50 @@ export const resolveCanvaMedia = async (
 
 const ACTIVE_VIDEO_EVENT = 'joelho:video-activate';
 
+export const VideoLoadErrorFallback: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
+  <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-3 p-5 text-center">
+    <p className="text-xs font-medium text-zinc-300 max-w-xs leading-relaxed">
+      Não foi possível carregar este vídeo. Verifique sua conexão e tente novamente.
+    </p>
+    <button
+      type="button"
+      onClick={onRetry}
+      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white text-xs font-extrabold uppercase tracking-wider transition-colors shadow-md shadow-[#FF6A00]/20 cursor-pointer"
+    >
+      <RotateCw className="w-3.5 h-3.5" />
+      <span>TENTAR NOVAMENTE</span>
+    </button>
+  </div>
+);
+
 export const MinimalDirectVideoPlayer: React.FC<{
   src: string;
   poster?: string;
   title: string;
   loop?: boolean;
-  autoplay?: boolean;
-  lazyMount?: boolean;
-  onDeactivate?: () => void;
+  onPlayingChange?: (playing: boolean) => void;
   onResumeCheck?: () => void;
   onError?: () => void;
+  onRetry?: () => void;
 }> = ({
   src,
   poster,
   title,
   loop = true,
-  autoplay = false,
-  lazyMount = false,
-  onDeactivate,
+  onPlayingChange,
   onResumeCheck,
   onError,
+  onRetry,
 }) => {
   const instanceId = useId();
   const videoRef = useRef<HTMLVideoElement>(null);
   const savedTimeRef = useRef<number>(0);
   const suppressErrorRef = useRef<boolean>(false);
-
-  const [hasActivated, setHasActivated] = useState<boolean>(() => !lazyMount || autoplay);
-  const [decoderEpoch, setDecoderEpoch] = useState<number>(0);
-  const [needsTapToPlay, setNeedsTapToPlay] = useState<boolean>(false);
-  const [isBuffering, setIsBuffering] = useState<boolean>(false);
   const stallTimerRef = useRef<number | null>(null);
+
+  const [decoderEpoch, setDecoderEpoch] = useState<number>(0);
+  const [isBuffering, setIsBuffering] = useState<boolean>(false);
+  const [hasMediaError, setHasMediaError] = useState<boolean>(false);
 
   const clearStallTimer = useCallback(() => {
     if (stallTimerRef.current !== null) {
@@ -369,49 +381,32 @@ export const MinimalDirectVideoPlayer: React.FC<{
     }
   }, []);
 
+  const triggerLoadError = useCallback(() => {
+    clearStallTimer();
+    setIsBuffering(false);
+    onPlayingChange?.(false);
+    if (onError) {
+      onError();
+    } else {
+      setHasMediaError(true);
+    }
+  }, [clearStallTimer, onError, onPlayingChange]);
+
   const armStallWatchdog = useCallback(() => {
     clearStallTimer();
     stallTimerRef.current = window.setTimeout(() => {
       const v = videoRef.current;
       if (!v || v.paused || v.ended) return;
       if (v.readyState < 3 && typeof navigator !== 'undefined' && navigator.onLine) {
-        onError?.();
+        triggerLoadError();
       }
-    }, 9000);
-  }, [clearStallTimer, onError]);
-
-  const attemptVideoPlay = useCallback((video: HTMLVideoElement, retryOnAbort: boolean = true) => {
-    suppressErrorRef.current = false;
-    video.muted = false;
-    if (savedTimeRef.current > 0 && video.readyState >= 1) {
-      video.currentTime = savedTimeRef.current;
-    }
-    const playPromise = video.play();
-    if (playPromise !== undefined) {
-      playPromise
-        .then(() => {
-          setNeedsTapToPlay(false);
-        })
-        .catch((err: unknown) => {
-          const errName = (err as { name?: string })?.name;
-          if (errName === 'NotAllowedError') {
-            setIsBuffering(false);
-            clearStallTimer();
-            setNeedsTapToPlay(true);
-          } else if (errName === 'AbortError' && retryOnAbort) {
-            window.setTimeout(() => {
-              if (videoRef.current === video && !suppressErrorRef.current) {
-                attemptVideoPlay(video, false);
-              }
-            }, 120);
-          }
-        });
-    }
-  }, [clearStallTimer]);
+    }, 10000);
+  }, [clearStallTimer, triggerLoadError]);
 
   const releaseDecoderElement = useCallback(() => {
     clearStallTimer();
     setIsBuffering(false);
+    onPlayingChange?.(false);
     const video = videoRef.current;
     if (video) {
       suppressErrorRef.current = true;
@@ -426,44 +421,34 @@ export const MinimalDirectVideoPlayer: React.FC<{
         // Ignore cleanup errors
       }
     }
-  }, [clearStallTimer]);
+  }, [clearStallTimer, onPlayingChange]);
 
   useEffect(() => {
-    setNeedsTapToPlay(false);
+    setHasMediaError(false);
     setIsBuffering(false);
     clearStallTimer();
     suppressErrorRef.current = false;
-    if (autoplay) {
-      setHasActivated(true);
-    }
-  }, [src, autoplay, decoderEpoch, clearStallTimer]);
+  }, [src, decoderEpoch, clearStallTimer]);
 
-  // Coordinate single active <video> hardware decoder across the whole app
+  // Pause other active players when another video starts playing
   useEffect(() => {
     const handleOtherActivate = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       if (customEvent.detail === instanceId) return;
-
-      if (lazyMount) {
-        releaseDecoderElement();
-        setHasActivated(false);
-        setNeedsTapToPlay(false);
-        onDeactivate?.();
-      } else {
-        const video = videoRef.current;
-        if (video && !video.paused) {
-          video.pause();
-        }
+      const video = videoRef.current;
+      if (video && !video.paused) {
+        video.pause();
       }
+      onPlayingChange?.(false);
     };
 
     window.addEventListener(ACTIVE_VIDEO_EVENT, handleOtherActivate);
     return () => {
       window.removeEventListener(ACTIVE_VIDEO_EVENT, handleOtherActivate);
     };
-  }, [instanceId, lazyMount, onDeactivate, releaseDecoderElement]);
+  }, [instanceId, onPlayingChange]);
 
-  // Release/recover hardware video decoder cleanly when backgrounded and resumed
+  // Pause cleanly when backgrounded (unless native fullscreen) & check expired URLs on resume
   useEffect(() => {
     const isVideoFullscreen = () => {
       const doc = document as Document & { webkitFullscreenElement?: Element | null };
@@ -474,27 +459,18 @@ export const MinimalDirectVideoPlayer: React.FC<{
 
     const handleBackground = () => {
       if (isVideoFullscreen()) return;
-      if (lazyMount) {
-        releaseDecoderElement();
-        setHasActivated(false);
-        setNeedsTapToPlay(false);
-        onDeactivate?.();
-      } else {
-        const video = videoRef.current;
-        if (video) {
-          savedTimeRef.current = video.currentTime || 0;
-          if (!video.paused) {
-            video.pause();
-          }
+      const video = videoRef.current;
+      if (video) {
+        savedTimeRef.current = video.currentTime || savedTimeRef.current;
+        if (!video.paused) {
+          video.pause();
         }
       }
+      onPlayingChange?.(false);
     };
 
     const handleResume = () => {
       onResumeCheck?.();
-      if (autoplay && !lazyMount) {
-        setDecoderEpoch((n) => n + 1);
-      }
     };
 
     const onVisibilityChange = () => {
@@ -521,65 +497,27 @@ export const MinimalDirectVideoPlayer: React.FC<{
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
     };
-  }, [autoplay, lazyMount, onDeactivate, onResumeCheck, releaseDecoderElement]);
+  }, [onPlayingChange, onResumeCheck]);
 
-  // Pause & cleanup video decoder immediately on unmount
+  // Release decoder immediately on unmount
   useEffect(() => {
     return () => {
       releaseDecoderElement();
     };
   }, [releaseDecoderElement]);
 
-  // Attempt unmuted autoplay inside modal / pending-play when autoplay={true}
-  useEffect(() => {
-    if (!autoplay || !hasActivated) return;
-    window.dispatchEvent(new CustomEvent(ACTIVE_VIDEO_EVENT, { detail: instanceId }));
-    const video = videoRef.current;
-    if (!video) return;
-
-    attemptVideoPlay(video, true);
-  }, [src, autoplay, hasActivated, decoderEpoch, instanceId, attemptVideoPlay]);
-
-  const handleActivateAndPlay = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    window.dispatchEvent(new CustomEvent(ACTIVE_VIDEO_EVENT, { detail: instanceId }));
-    suppressErrorRef.current = false;
-
-    if (!hasActivated) {
-      flushSync(() => {
-        setHasActivated(true);
-      });
+  const handleManualRetry = () => {
+    if (onRetry) {
+      onRetry();
+      return;
     }
-
-    const video = videoRef.current;
-    if (!video) return;
-    setIsBuffering(true);
-    armStallWatchdog();
-    attemptVideoPlay(video, true);
+    setHasMediaError(false);
+    suppressErrorRef.current = false;
+    setDecoderEpoch((n) => n + 1);
   };
 
-  if (!hasActivated) {
-    return (
-      <button
-        type="button"
-        onClick={handleActivateAndPlay}
-        aria-label={`Reproduzir ${title}`}
-        className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg flex items-center justify-center group cursor-pointer"
-      >
-        {poster && (
-          <img
-            src={poster}
-            alt={title}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-contain"
-          />
-        )}
-        <span className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-black/75 group-hover:bg-[#FF6A00] text-white flex items-center justify-center transition-colors shadow-xl border border-white/20">
-          <Play className="w-6 h-6 fill-white ml-0.5" />
-        </span>
-      </button>
-    );
+  if (hasMediaError) {
+    return <VideoLoadErrorFallback onRetry={handleManualRetry} />;
   }
 
   return (
@@ -588,25 +526,19 @@ export const MinimalDirectVideoPlayer: React.FC<{
         key={`${src}-${decoderEpoch}`}
         ref={videoRef}
         src={src}
-        poster={poster}
+        poster={poster || undefined}
         title={title}
         loop={loop}
         controls
         playsInline
-        preload="auto"
+        preload="metadata"
         controlsList="nodownload"
-        onPlay={() => {
-          window.dispatchEvent(new CustomEvent(ACTIVE_VIDEO_EVENT, { detail: instanceId }));
-          setNeedsTapToPlay(false);
-          if ((videoRef.current?.readyState || 0) < 3) {
-            setIsBuffering(true);
-            armStallWatchdog();
+        onLoadedMetadata={() => {
+          const v = videoRef.current;
+          if (!v) return;
+          if (savedTimeRef.current > 0 && Math.abs(v.currentTime - savedTimeRef.current) > 0.5) {
+            v.currentTime = savedTimeRef.current;
           }
-        }}
-        onPlaying={() => {
-          setNeedsTapToPlay(false);
-          setIsBuffering(false);
-          clearStallTimer();
         }}
         onCanPlay={() => {
           setIsBuffering(false);
@@ -618,51 +550,48 @@ export const MinimalDirectVideoPlayer: React.FC<{
             armStallWatchdog();
           }
         }}
+        onPlay={() => {
+          window.dispatchEvent(new CustomEvent(ACTIVE_VIDEO_EVENT, { detail: instanceId }));
+          onPlayingChange?.(true);
+          if ((videoRef.current?.readyState || 0) < 3) {
+            setIsBuffering(true);
+            armStallWatchdog();
+          }
+        }}
+        onPlaying={() => {
+          setIsBuffering(false);
+          clearStallTimer();
+          onPlayingChange?.(true);
+        }}
         onPause={() => {
           setIsBuffering(false);
           clearStallTimer();
+          onPlayingChange?.(false);
         }}
         onEnded={() => {
           setIsBuffering(false);
           clearStallTimer();
+          onPlayingChange?.(false);
         }}
         onError={(e) => {
           setIsBuffering(false);
           clearStallTimer();
           if (suppressErrorRef.current) return;
           if (!e.currentTarget.getAttribute('src') || !e.currentTarget.error) return;
-          onError?.();
+          triggerLoadError();
         }}
         onTimeUpdate={() => {
           if (videoRef.current) {
             savedTimeRef.current = videoRef.current.currentTime || 0;
           }
         }}
-        onLoadedMetadata={() => {
-          const v = videoRef.current;
-          if (!v) return;
-          if (savedTimeRef.current > 0 && Math.abs(v.currentTime - savedTimeRef.current) > 0.5) {
-            v.currentTime = savedTimeRef.current;
-          }
-        }}
         className="w-full h-full object-contain bg-black"
       />
 
-      {isBuffering && !needsTapToPlay && (
+      {isBuffering && (
         <div className="pointer-events-none absolute top-3 right-3 w-7 h-7 rounded-full bg-black/70 border border-white/15 flex items-center justify-center">
           <div className="w-4 h-4 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
         </div>
-      )}
-
-      {needsTapToPlay && (
-        <button
-          type="button"
-          onClick={handleActivateAndPlay}
-          aria-label="Reproduzir vídeo com som"
-          className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-black/75 hover:bg-[#FF6A00] text-white flex items-center justify-center transition-colors shadow-2xl border border-white/20"
-        >
-          <Play className="w-7 h-7 fill-white ml-0.5" />
-        </button>
       )}
     </div>
   );
@@ -709,6 +638,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       if (immediate && isOnline) {
         setResolvedCanva(immediate);
         setCanvaResolveDone(true);
+        return;
+      }
+      if (!isOnline && resolvedCanva?.mp4Url && !isCanvaSignedUrlExpired(resolvedCanva.mp4Url)) {
         return;
       }
     }
@@ -767,30 +699,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   }, [isCanva, isOnline, resolvedCanva, formattedUrl]);
 
+  const handleManualRetry = useCallback(() => {
+    retryCountRef.current = 0;
+    invalidateCanvaMediaCache(formattedUrl);
+    setResolvedCanva(null);
+    setCanvaResolveDone(false);
+    setResolveNonce((n) => n + 1);
+  }, [formattedUrl]);
+
   useEffect(() => {
     if (isDirectVideo || isCanva) return;
-    const sendPlay = () => {
-      if (iframeRef.current && iframeRef.current.contentWindow) {
-        iframeRef.current.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
-          '*'
-        );
-        iframeRef.current.contentWindow.postMessage(
-          JSON.stringify({ method: 'play' }),
-          '*'
-        );
-        if (loop) {
-          iframeRef.current.contentWindow.postMessage(
-            JSON.stringify({ event: 'listening' }),
-            '*'
-          );
-          iframeRef.current.contentWindow.postMessage(
-            JSON.stringify({ method: 'addEventListener', value: 'ended' }),
-            '*'
-          );
-        }
-      }
-    };
 
     const handleMessage = (event: MessageEvent) => {
       if (!loop || !iframeRef.current?.contentWindow) return;
@@ -824,13 +742,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     };
 
     window.addEventListener('message', handleMessage);
-    const timer1 = setTimeout(sendPlay, 300);
-    const timer2 = setTimeout(sendPlay, 800);
-
     return () => {
       window.removeEventListener('message', handleMessage);
-      clearTimeout(timer1);
-      clearTimeout(timer2);
     };
   }, [formattedUrl, loop, isDirectVideo, isCanva]);
 
@@ -859,7 +772,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         {/* Video Player Container */}
         <div className="relative w-full aspect-video bg-black shrink-0 overflow-hidden">
           {isDirectVideo && videoUrl ? (
-            <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={loop} autoplay={true} />
+            <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={loop} />
           ) : isCanva && !canvaResolveDone ? (
             <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-950 text-zinc-400 gap-2">
               <div className="w-9 h-9 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
@@ -871,22 +784,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               poster={resolvedCanva.posterUrl}
               title={title}
               loop={loop}
-              autoplay={true}
               onResumeCheck={handleResumeCheck}
               onError={handleCanvaPlaybackError}
+              onRetry={handleManualRetry}
             />
-          ) : !isOnline ? (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-950 text-zinc-400 p-6 text-center gap-2">
-              <WifiOff className="w-9 h-9 text-amber-400" />
-              <p className="text-xs font-semibold text-white">Você está sem internet</p>
-              <p className="text-[11px] text-zinc-400 max-w-xs">
-                Este vídeo ainda não foi salvo no dispositivo. Conecte-se uma vez para baixá-lo automaticamente.
-              </p>
-            </div>
+          ) : isCanva ? (
+            <VideoLoadErrorFallback onRetry={handleManualRetry} />
           ) : formattedUrl ? (
             <iframe
               ref={iframeRef}
-              src={formattedUrl}
+              src={getEmbedUrl(videoUrl, loop, false)}
               title={title}
               className="w-full h-full border-0"
               referrerPolicy="strict-origin-when-cross-origin"

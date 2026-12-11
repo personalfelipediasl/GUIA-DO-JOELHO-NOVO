@@ -15,6 +15,20 @@ function unescapeJsonUrl(raw: string): string {
   return raw.replace(/\\u0026/g, '&').replace(/\\\//g, '/');
 }
 
+const SIGNED_URL_BUFFER_MS = 10 * 60 * 1000;
+
+function isSignedMp4NearExpiry(mp4Url?: string): boolean {
+  if (!mp4Url) return true;
+  try {
+    const parsed = new URL(mp4Url);
+    const exp = Number(parsed.searchParams.get('exp'));
+    if (!Number.isFinite(exp) || exp <= 0) return false;
+    return exp * 1000 - SIGNED_URL_BUFFER_MS <= Date.now();
+  } catch {
+    return false;
+  }
+}
+
 async function resolveCanvaVideoForVercel(
   rawUrl: string,
   qualityPreference: '720p' | '480p' = '480p',
@@ -27,9 +41,10 @@ async function resolveCanvaVideoForVercel(
   const cacheKey = `${designId}/${shareToken}:${qualityPreference}`;
   if (!forceRefresh) {
     const cached = cache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
+    if (cached && cached.expiresAt > Date.now() && !isSignedMp4NearExpiry(cached.data.mp4Url)) {
       return cached.data;
     }
+    cache.delete(cacheKey);
   } else {
     cache.delete(cacheKey);
   }
@@ -119,10 +134,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader(
-      'Cache-Control',
-      fresh ? 'no-store' : 'public, s-maxage=900, stale-while-revalidate=1800'
-    );
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.end(JSON.stringify(resolved));
   } catch {
     res.statusCode = 500;

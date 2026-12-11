@@ -21,7 +21,7 @@ async function startServer() {
       res.status(404).json({ error: 'Video stream not found' });
       return;
     }
-    res.setHeader('Cache-Control', fresh ? 'no-store' : 'public, max-age=900');
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json(resolved);
   });
 
@@ -60,8 +60,21 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

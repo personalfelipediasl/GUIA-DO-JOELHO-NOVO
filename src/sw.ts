@@ -8,7 +8,7 @@ import {
   type PrecacheEntry,
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { CacheFirst } from 'workbox-strategies';
+import { CacheFirst, NetworkOnly } from 'workbox-strategies';
 
 export const OFFLINE_VIDEO_CACHE = 'joelho-novo-videos-v1';
 
@@ -35,6 +35,10 @@ async function serveOfflineVideo(request: Request): Promise<Response> {
 
   const fullBlob = await cached.blob();
   const total = fullBlob.size;
+  if (!total || total <= 0) {
+    await cache.delete(url.pathname).catch(() => {});
+    return new Response('Invalid offline video cache', { status: 404 });
+  }
   const rangeHeader = request.headers.get('range');
 
   if (!rangeHeader) {
@@ -112,6 +116,11 @@ registerRoute(
   ({ url, request }) =>
     request.method === 'GET' && url.pathname.startsWith('/_offline-poster/'),
   ({ request }) => serveOfflinePoster(request)
+);
+
+registerRoute(
+  ({ url }) => url.pathname.startsWith('/api/'),
+  new NetworkOnly()
 );
 
 // Cache Google Fonts stylesheets & font files for full offline typography
