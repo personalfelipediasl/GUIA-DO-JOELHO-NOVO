@@ -58,7 +58,10 @@ async function serveOfflineVideo(request: Request): Promise<Response> {
   }
 
   let start = match[1] ? Number(match[1]) : 0;
-  let end = match[2] ? Number(match[2]) : total - 1;
+  const MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024;
+  let end = match[2]
+    ? Number(match[2])
+    : Math.min(start + MAX_RANGE_CHUNK_BYTES - 1, total - 1);
 
   if (!match[1] && match[2]) {
     const suffixLength = Number(match[2]);

@@ -46,8 +46,16 @@ export default function App() {
     // Ensure reopening always starts from the welcome screen like the very first launch
     localStorage.removeItem('joelho_novo_has_started');
 
+    const isFullscreenActive = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      if (document.fullscreenElement || doc.webkitFullscreenElement) return true;
+      return Array.from(document.querySelectorAll('video')).some((v) =>
+        Boolean((v as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }).webkitDisplayingFullscreen)
+      );
+    };
+
     const handleVisibilityChange = () => {
-      if (document.hidden) {
+      if (document.hidden && !isFullscreenActive()) {
         resetToFreshStart();
       }
     };

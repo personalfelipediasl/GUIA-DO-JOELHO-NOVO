@@ -17,7 +17,7 @@ function unescapeJsonUrl(raw: string): string {
 
 async function resolveCanvaVideoForVercel(
   rawUrl: string,
-  qualityPreference: '720p' | '480p' = '720p',
+  qualityPreference: '720p' | '480p' = '480p',
   forceRefresh: boolean = false
 ): Promise<ResolvedCanvaVideo | null> {
   const match = rawUrl.trim().match(CANVA_DESIGN_REGEX);
@@ -106,7 +106,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   try {
     const requestUrl = new URL(req.url || '/', 'http://localhost');
     const targetUrl = requestUrl.searchParams.get('url') || '';
-    const quality = requestUrl.searchParams.get('quality') === '480p' ? '480p' : '720p';
+    const quality = requestUrl.searchParams.get('quality') === '720p' ? '720p' : '480p';
     const fresh = requestUrl.searchParams.get('fresh') === '1';
     const resolved = await resolveCanvaVideoForVercel(targetUrl, quality, fresh);
 

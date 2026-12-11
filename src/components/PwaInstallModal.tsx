@@ -44,7 +44,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({ onClose }) => 
   const storedMb = (totalBytes / (1024 * 1024)).toFixed(1);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90 animate-fadeIn">
       <div className="bg-zinc-900 border border-[#FF6A00]/40 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl relative max-h-[90vh] flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-zinc-950">

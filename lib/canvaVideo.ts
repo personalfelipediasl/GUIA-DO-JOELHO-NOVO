@@ -33,7 +33,7 @@ export function normalizeCanvaEmbedUrl(rawUrl: string): { cacheKey: string; embe
 
 export async function resolveCanvaVideo(
   rawUrl: string,
-  qualityPreference: '720p' | '480p' = '720p',
+  qualityPreference: '720p' | '480p' = '480p',
   forceRefresh: boolean = false
 ): Promise<ResolvedCanvaVideo | null> {
   const normalized = normalizeCanvaEmbedUrl(rawUrl);

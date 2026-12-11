@@ -408,15 +408,13 @@ export async function cacheCanvaVideoFromStream(
   if (await hasStoredVideo(key)) return true;
 
   try {
-    const mp4Response = await fetch(mp4Url);
+    const mp4Response = await fetch(mp4Url, { mode: 'cors', credentials: 'omit' });
     if (!mp4Response.ok) return false;
-    const rawBlob = await mp4Response.blob();
-    if (!rawBlob.size) return false;
 
     let posterBlob: Blob | undefined;
     if (posterUrl) {
       try {
-        const posterRes = await fetch(posterUrl);
+        const posterRes = await fetch(posterUrl, { mode: 'cors', credentials: 'omit' });
         if (posterRes.ok) {
           posterBlob = await posterRes.blob();
         }
@@ -425,6 +423,70 @@ export async function cacheCanvaVideoFromStream(
       }
     }
 
+    // Stream directly into CacheStorage without allocating multi-MB Blobs in JS heap when available
+    if (typeof caches !== 'undefined') {
+      try {
+        const contentLengthHeader = Number(mp4Response.headers.get('content-length') || 0);
+        const cache = await caches.open(OFFLINE_VIDEO_CACHE);
+        const videoHeaders = new Headers({
+          'Content-Type': 'video/mp4',
+          'Accept-Ranges': 'bytes',
+        });
+        if (contentLengthHeader > 0) {
+          videoHeaders.set('Content-Length', String(contentLengthHeader));
+        }
+
+        await cache.put(
+          getOfflineVideoCachePath(key),
+          new Response(mp4Response.body, { status: 200, headers: videoHeaders })
+        );
+
+        let storedSize = contentLengthHeader;
+        if (!storedSize) {
+          const checkResp = await cache.match(getOfflineVideoCachePath(key));
+          const len = Number(checkResp?.headers.get('content-length') || 0);
+          storedSize = len > 0 ? len : (await checkResp?.arrayBuffer())?.byteLength || 0;
+        }
+
+        if (storedSize <= 0) {
+          await cache.delete(getOfflineVideoCachePath(key));
+          return false;
+        }
+
+        if (posterBlob && posterBlob.size > 0) {
+          await cache.put(
+            getOfflinePosterCachePath(key),
+            new Response(posterBlob, {
+              status: 200,
+              headers: {
+                'Content-Type': posterBlob.type || 'image/jpeg',
+                'Content-Length': String(posterBlob.size),
+              },
+            })
+          );
+        }
+
+        const db = await openOfflineDb();
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction([VIDEO_META_STORE], 'readwrite');
+          tx.objectStore(VIDEO_META_STORE).put({
+            key,
+            sizeBytes: storedSize + (posterBlob?.size || 0),
+            updatedAt: Date.now(),
+          } satisfies StoredVideoMeta);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+
+        return true;
+      } catch {
+        // Fall through to Blob/IndexedDB fallback below
+      }
+    }
+
+    if (mp4Response.bodyUsed) return false;
+    const rawBlob = await mp4Response.blob();
+    if (!rawBlob.size) return false;
     return await saveVideoOffline(key, embedUrl, rawBlob, posterBlob);
   } catch {
     return false;
@@ -543,7 +605,19 @@ export async function syncAllOfflineData(): Promise<OfflineSyncState> {
       }
     }
 
+    const waitWhileVideoPlaying = async () => {
+      while (typeof document !== 'undefined') {
+        const playing = Array.from(document.querySelectorAll('video')).some(
+          (v) => !v.paused && !v.ended
+        );
+        if (!playing) break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    };
+
     for (const embedUrl of missingUrls) {
+      if (!navigator.onLine) break;
+      await waitWhileVideoPlaying();
       if (!navigator.onLine) break;
       const key = extractCanvaVideoKey(embedUrl);
       if (!key) continue;
@@ -565,6 +639,7 @@ export async function syncAllOfflineData(): Promise<OfflineSyncState> {
           continue;
         }
 
+        await waitWhileVideoPlaying();
         const saved = await cacheCanvaVideoFromStream(
           embedUrl,
           resolved.mp4Url,
@@ -581,7 +656,7 @@ export async function syncAllOfflineData(): Promise<OfflineSyncState> {
         emitState();
       }
 
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 200));
     }
 
     await refreshOfflineInventory();

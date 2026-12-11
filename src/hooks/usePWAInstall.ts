@@ -69,12 +69,16 @@ export function usePWAInstall() {
     if (isStandaloneMode()) {
       setIsInstalled(true);
       startupTimer = window.setTimeout(() => {
+        const hasPlayingVideo = Array.from(document.querySelectorAll('video')).some(
+          (v) => !v.paused && !v.ended
+        );
+        if (hasPlayingVideo) return;
         refreshOfflineInventory().then((inv) => {
           if (!inv.isComplete && navigator.onLine) {
             syncAllOfflineData();
           }
         });
-      }, 1500);
+      }, 6000);
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {

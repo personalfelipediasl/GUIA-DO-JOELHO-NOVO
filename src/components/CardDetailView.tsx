@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Play, ShieldAlert, Sparkles, CheckCircle2, 
-  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity, WifiOff, RotateCw
+  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity, WifiOff
 } from 'lucide-react';
 import { CardItem, Exercise, ViewMode } from '../types';
 import {
@@ -38,8 +38,9 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const retryCountRef = useRef<number>(0);
-  const [isVisible, setIsVisible] = useState(false);
+  const [hasEnteredViewport, setHasEnteredViewport] = useState(false);
   const [pendingPlayOnResolve, setPendingPlayOnResolve] = useState(false);
+  const pendingPlayRef = useRef(false);
   const [resolveNonce, setResolveNonce] = useState(0);
   const isDirectVideo = isDirectVideoUrl(videoUrl);
   const embedSrc = getEmbedUrl(videoUrl, loop, false);
@@ -53,50 +54,33 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
 
   useEffect(() => {
     retryCountRef.current = 0;
+    pendingPlayRef.current = false;
     setPendingPlayOnResolve(false);
   }, [embedSrc]);
 
   useEffect(() => {
+    if (hasEnteredViewport) return;
     const el = containerRef.current;
     if (!el) return;
 
-    let mountTimer: number | undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          if (!mountTimer) {
-            mountTimer = window.setTimeout(() => {
-              setIsVisible(true);
-            }, 80);
-          }
-        } else {
-          if (mountTimer) {
-            window.clearTimeout(mountTimer);
-            mountTimer = undefined;
-          }
-          setIsVisible(false);
+          setHasEnteredViewport(true);
+          observer.disconnect();
         }
       },
-      { root: null, rootMargin: '0px', threshold: 0.1 }
+      { root: null, rootMargin: '120px 0px', threshold: 0 }
     );
 
     observer.observe(el);
     return () => {
-      if (mountTimer) window.clearTimeout(mountTimer);
       observer.disconnect();
     };
-  }, [videoUrl]);
+  }, [videoUrl, hasEnteredViewport]);
 
   useEffect(() => {
-    if (!isCanvaEmbed) return;
-
-    if (!isVisible) {
-      setPendingPlayOnResolve(false);
-      setResolvedCanva(null);
-      setCanvaResolveDone(false);
-      retryCountRef.current = 0;
-      return;
-    }
+    if (!isCanvaEmbed || !hasEnteredViewport) return;
 
     const forceRefresh = resolveNonce > 0;
     if (!forceRefresh) {
@@ -112,7 +96,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
     let acquiredOffline = false;
     setCanvaResolveDone(false);
 
-    resolveCanvaMedia(embedSrc, { forceRefresh }).then((res) => {
+    resolveCanvaMedia(embedSrc, { forceRefresh, priority: pendingPlayRef.current }).then((res) => {
       if (cancelled) {
         if (res?.isOfflineBlob) {
           releaseOfflineVideo(embedSrc);
@@ -132,20 +116,20 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
         releaseOfflineVideo(embedSrc);
       }
     };
-  }, [isVisible, isCanvaEmbed, embedSrc, isOnline, resolveNonce]);
+  }, [hasEnteredViewport, isCanvaEmbed, embedSrc, isOnline, resolveNonce]);
 
   const handleCanvaPlaybackError = useCallback(() => {
     if (!isCanvaEmbed) return;
     if (isOnline && retryCountRef.current < 2) {
       retryCountRef.current += 1;
       invalidateCanvaMediaCache(embedSrc);
+      pendingPlayRef.current = true;
       setPendingPlayOnResolve(true);
       setResolvedCanva(null);
       setCanvaResolveDone(false);
       setResolveNonce((n) => n + 1);
       return;
     }
-    setPendingPlayOnResolve(false);
     setResolvedCanva(null);
     setCanvaResolveDone(true);
   }, [isCanvaEmbed, isOnline, embedSrc]);
@@ -164,10 +148,6 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
     }
   }, [isCanvaEmbed, isOnline, resolvedCanva, embedSrc]);
 
-  const handleDeactivate = useCallback(() => {
-    setPendingPlayOnResolve(false);
-  }, []);
-
   useEffect(() => {
     const iframe = iframeRef.current;
     return () => {
@@ -179,10 +159,10 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
         }
       }
     };
-  }, [isVisible, embedSrc]);
+  }, [hasEnteredViewport, embedSrc]);
 
   useEffect(() => {
-    if (!isVisible || isDirectVideo || isCanvaEmbed) return;
+    if (!hasEnteredViewport || isDirectVideo || isCanvaEmbed) return;
     const handleMessage = (event: MessageEvent) => {
       const iframeWindow = iframeRef.current?.contentWindow;
       if (!iframeWindow || event.source !== iframeWindow) return;
@@ -213,7 +193,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [isVisible, embedSrc, isDirectVideo, isCanvaEmbed]);
+  }, [hasEnteredViewport, embedSrc, isDirectVideo, isCanvaEmbed]);
 
   const handleIframeLoad = () => {
     const iframeWindow = iframeRef.current?.contentWindow;
@@ -222,28 +202,34 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
     iframeWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'ended' }), '*');
   };
 
+  const handleDeactivate = useCallback(() => {
+    pendingPlayRef.current = false;
+    setPendingPlayOnResolve(false);
+  }, []);
+
   return (
     <div ref={containerRef} className="space-y-2 pt-1">
-      {!isVisible || (isCanvaEmbed && !canvaResolveDone) ? (
+      {!hasEnteredViewport || (isCanvaEmbed && !canvaResolveDone) ? (
         <button
           type="button"
           onClick={() => {
+            pendingPlayRef.current = true;
             setPendingPlayOnResolve(true);
-            setIsVisible(true);
+            setHasEnteredViewport(true);
           }}
           aria-label={`Reproduzir ${title}`}
-          className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2 text-zinc-400 hover:border-[#FF6A00]/40 transition-colors cursor-pointer"
+          className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2 text-zinc-400 hover:border-[#FF6A00]/40 transition-colors cursor-pointer group"
         >
-          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-white/15 flex items-center justify-center shadow-lg">
-            {pendingPlayOnResolve ? (
-              <div className="w-5 h-5 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
-            ) : (
-              <Play className="w-5 h-5 text-white fill-white ml-0.5" />
-            )}
-          </div>
-          <span className="text-[11px] font-medium text-zinc-400">
-            {pendingPlayOnResolve ? 'Preparando vídeo...' : 'Carregando vídeo...'}
-          </span>
+          {pendingPlayOnResolve ? (
+            <>
+              <div className="w-10 h-10 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
+              <span className="text-[11px] font-medium text-zinc-400">Preparando vídeo...</span>
+            </>
+          ) : (
+            <span className="w-14 h-14 rounded-full bg-black/75 group-hover:bg-[#FF6A00] text-white flex items-center justify-center transition-colors shadow-xl border border-white/20">
+              <Play className="w-6 h-6 fill-white ml-0.5" />
+            </span>
+          )}
         </button>
       ) : isDirectVideo ? (
         <MinimalDirectVideoPlayer
@@ -251,7 +237,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
           title={title}
           loop={loop}
           autoplay={pendingPlayOnResolve}
-          lazyDeactivate={true}
+          lazyMount={true}
           onDeactivate={handleDeactivate}
         />
       ) : resolvedCanva?.mp4Url ? (
@@ -261,7 +247,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
           title={title}
           loop={loop}
           autoplay={pendingPlayOnResolve}
-          lazyDeactivate={true}
+          lazyMount={true}
           onDeactivate={handleDeactivate}
           onResumeCheck={handleResumeCheck}
           onError={handleCanvaPlaybackError}
@@ -273,23 +259,6 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
           <span className="text-[11px] text-zinc-400 max-w-xs">
             Conecte-se à internet para carregar ou concluir o download offline dos vídeos no aparelho.
           </span>
-        </div>
-      ) : isCanvaEmbed ? (
-        <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-3 p-4 text-center text-zinc-400">
-          <span className="text-xs font-semibold text-white">Não foi possível carregar este vídeo agora</span>
-          <button
-            type="button"
-            onClick={() => {
-              retryCountRef.current = 0;
-              invalidateCanvaMediaCache(embedSrc);
-              setPendingPlayOnResolve(true);
-              setResolveNonce((n) => n + 1);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white text-xs font-bold transition-colors"
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-            <span>Tentar novamente</span>
-          </button>
         </div>
       ) : (
         <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
@@ -341,17 +310,23 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
   // Card 7 Interactive Calculator
   const [progressionMetric, setProgressionMetric] = useState<'carga' | 'amplitude' | 'volume' | 'frequencia' | 'velocidade'>('carga');
 
-  // Lightweight metadata warm (~300B JSON) for Card 4 Master Lesson so VideoPlayerModal opens ready to play
+  // Lightweight metadata warm (~300B JSON) for Card 1 Intro & Card 4 Master Lesson so playback starts immediately on tap
   useEffect(() => {
-    if (card.slug !== 'padroes-de-movimento') return;
-    const embedUrl = getEmbedUrl(MASTER_LESSON_VIDEO_URL, false);
+    const targetRawUrl =
+      card.slug === 'assista-primeiro'
+        ? INTRO_VIDEO_URL
+        : card.slug === 'padroes-de-movimento'
+        ? MASTER_LESSON_VIDEO_URL
+        : null;
+    if (!targetRawUrl) return;
+    const embedUrl = getEmbedUrl(targetRawUrl, false);
     if (
       typeof navigator !== 'undefined' &&
       navigator.onLine &&
       isCanvaDesignUrl(embedUrl) &&
       !getCachedCanvaMedia(embedUrl)
     ) {
-      resolveCanvaMedia(embedUrl).catch(() => {});
+      resolveCanvaMedia(embedUrl, { priority: true }).catch(() => {});
     }
   }, [card.slug]);
 
@@ -976,7 +951,7 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
 
       {/* MODAL OF SELECTED EXERCISE DETAIL */}
       {selectedExercise && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-md animate-fadeIn">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/90 animate-fadeIn">
           <div className="bg-zinc-900 border border-white/10 rounded-3xl max-w-xl w-full p-5 overflow-y-auto max-h-[90vh] space-y-4 text-left relative">
             <div className="flex items-start justify-between border-b border-white/10 pb-3">
               <div>
