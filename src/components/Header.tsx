@@ -16,7 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   isPwaInstalled,
 }) => {
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#0D0D0D]/90 backdrop-blur-md border-b border-white/10 px-4 py-3 transition-all duration-200">
+    <header className="sticky sticky-safe-top z-40 w-full bg-[#0D0D0D] border-b border-white/10 px-4 py-3 transition-all duration-200">
       <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
         {/* Logo & Brand */}
         <button

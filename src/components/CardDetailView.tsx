@@ -1,22 +1,188 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Play, ShieldAlert, Sparkles, CheckCircle2, 
-  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity
+  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity, WifiOff, RotateCw
 } from 'lucide-react';
 import { CardItem, Exercise, ViewMode } from '../types';
-import { EXERCISES_DATABASE, FORBIDDEN_EXERCISES, SECRET_EXERCISES, FAQ_ITEMS } from '../data/appData';
-import { VideoPlayerModal, getEmbedUrl, isDirectVideoUrl, MinimalDirectVideoPlayer } from './VideoPlayerModal';
+import {
+  EXERCISES_DATABASE,
+  FORBIDDEN_EXERCISES,
+  SECRET_EXERCISES,
+  FAQ_ITEMS,
+  INTRO_VIDEO_URL,
+  MASTER_LESSON_VIDEO_URL,
+} from '../data/appData';
+import {
+  VideoPlayerModal,
+  getEmbedUrl,
+  isDirectVideoUrl,
+  isCanvaDesignUrl,
+  getCachedCanvaMedia,
+  resolveCanvaMedia,
+  invalidateCanvaMediaCache,
+  isCanvaSignedUrlExpired,
+  MinimalDirectVideoPlayer,
+  ResolvedCanvaMedia,
+} from './VideoPlayerModal';
 import { AssistantDecisionTree } from './AssistantDecisionTree';
 import { ChecklistTool } from './ChecklistTool';
+import { releaseOfflineVideo } from '../utils/offlineStorage';
+import { useOnlineStatus } from '../hooks/usePWAInstall';
 
-const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string }> = ({ videoUrl, title }) => {
+const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boolean }> = ({
+  videoUrl,
+  title,
+  loop = true,
+}) => {
+  const isOnline = useOnlineStatus();
+  const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const retryCountRef = useRef<number>(0);
+  const [isVisible, setIsVisible] = useState(false);
+  const [pendingPlayOnResolve, setPendingPlayOnResolve] = useState(false);
+  const [resolveNonce, setResolveNonce] = useState(0);
   const isDirectVideo = isDirectVideoUrl(videoUrl);
-  const embedSrc = getEmbedUrl(videoUrl, true, false);
-  const isCanvaEmbed = embedSrc.includes('canva.com');
+  const embedSrc = getEmbedUrl(videoUrl, loop, false);
+  const isCanvaEmbed = isCanvaDesignUrl(embedSrc);
+  const [resolvedCanva, setResolvedCanva] = useState<ResolvedCanvaMedia | null>(() =>
+    isCanvaEmbed ? getCachedCanvaMedia(embedSrc) : null
+  );
+  const [canvaResolveDone, setCanvaResolveDone] = useState<boolean>(() =>
+    !isCanvaEmbed || Boolean(getCachedCanvaMedia(embedSrc))
+  );
 
   useEffect(() => {
-    if (isDirectVideo || isCanvaEmbed) return;
+    retryCountRef.current = 0;
+    setPendingPlayOnResolve(false);
+  }, [embedSrc]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    let mountTimer: number | undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (!mountTimer) {
+            mountTimer = window.setTimeout(() => {
+              setIsVisible(true);
+            }, 80);
+          }
+        } else {
+          if (mountTimer) {
+            window.clearTimeout(mountTimer);
+            mountTimer = undefined;
+          }
+          setIsVisible(false);
+        }
+      },
+      { root: null, rootMargin: '0px', threshold: 0.1 }
+    );
+
+    observer.observe(el);
+    return () => {
+      if (mountTimer) window.clearTimeout(mountTimer);
+      observer.disconnect();
+    };
+  }, [videoUrl]);
+
+  useEffect(() => {
+    if (!isCanvaEmbed) return;
+
+    if (!isVisible) {
+      setPendingPlayOnResolve(false);
+      setResolvedCanva(null);
+      setCanvaResolveDone(false);
+      retryCountRef.current = 0;
+      return;
+    }
+
+    const forceRefresh = resolveNonce > 0;
+    if (!forceRefresh) {
+      const immediate = getCachedCanvaMedia(embedSrc);
+      if (immediate && isOnline) {
+        setResolvedCanva(immediate);
+        setCanvaResolveDone(true);
+        return;
+      }
+    }
+
+    let cancelled = false;
+    let acquiredOffline = false;
+    setCanvaResolveDone(false);
+
+    resolveCanvaMedia(embedSrc, { forceRefresh }).then((res) => {
+      if (cancelled) {
+        if (res?.isOfflineBlob) {
+          releaseOfflineVideo(embedSrc);
+        }
+        return;
+      }
+      if (res?.isOfflineBlob) {
+        acquiredOffline = true;
+      }
+      setResolvedCanva(res);
+      setCanvaResolveDone(true);
+    });
+
+    return () => {
+      cancelled = true;
+      if (acquiredOffline) {
+        releaseOfflineVideo(embedSrc);
+      }
+    };
+  }, [isVisible, isCanvaEmbed, embedSrc, isOnline, resolveNonce]);
+
+  const handleCanvaPlaybackError = useCallback(() => {
+    if (!isCanvaEmbed) return;
+    if (isOnline && retryCountRef.current < 2) {
+      retryCountRef.current += 1;
+      invalidateCanvaMediaCache(embedSrc);
+      setPendingPlayOnResolve(true);
+      setResolvedCanva(null);
+      setCanvaResolveDone(false);
+      setResolveNonce((n) => n + 1);
+      return;
+    }
+    setPendingPlayOnResolve(false);
+    setResolvedCanva(null);
+    setCanvaResolveDone(true);
+  }, [isCanvaEmbed, isOnline, embedSrc]);
+
+  const handleResumeCheck = useCallback(() => {
+    if (
+      isCanvaEmbed &&
+      isOnline &&
+      resolvedCanva &&
+      !resolvedCanva.isOfflineBlob &&
+      isCanvaSignedUrlExpired(resolvedCanva.mp4Url)
+    ) {
+      invalidateCanvaMediaCache(embedSrc);
+      retryCountRef.current = 0;
+      setResolveNonce((n) => n + 1);
+    }
+  }, [isCanvaEmbed, isOnline, resolvedCanva, embedSrc]);
+
+  const handleDeactivate = useCallback(() => {
+    setPendingPlayOnResolve(false);
+  }, []);
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    return () => {
+      if (iframe) {
+        try {
+          iframe.src = 'about:blank';
+        } catch {
+          // Ignore cross-origin cleanup errors
+        }
+      }
+    };
+  }, [isVisible, embedSrc]);
+
+  useEffect(() => {
+    if (!isVisible || isDirectVideo || isCanvaEmbed) return;
     const handleMessage = (event: MessageEvent) => {
       const iframeWindow = iframeRef.current?.contentWindow;
       if (!iframeWindow || event.source !== iframeWindow) return;
@@ -47,15 +213,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string }> = ({ vid
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [embedSrc, isDirectVideo, isCanvaEmbed]);
-
-  if (isDirectVideo) {
-    return (
-      <div className="space-y-2 pt-1">
-        <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={true} autoplay={false} />
-      </div>
-    );
-  }
+  }, [isVisible, embedSrc, isDirectVideo, isCanvaEmbed]);
 
   const handleIframeLoad = () => {
     const iframeWindow = iframeRef.current?.contentWindow;
@@ -65,19 +223,90 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string }> = ({ vid
   };
 
   return (
-    <div className="space-y-2 pt-1">
-      <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
-        <iframe
-          ref={iframeRef}
-          onLoad={handleIframeLoad}
-          src={embedSrc}
+    <div ref={containerRef} className="space-y-2 pt-1">
+      {!isVisible || (isCanvaEmbed && !canvaResolveDone) ? (
+        <button
+          type="button"
+          onClick={() => {
+            setPendingPlayOnResolve(true);
+            setIsVisible(true);
+          }}
+          aria-label={`Reproduzir ${title}`}
+          className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2 text-zinc-400 hover:border-[#FF6A00]/40 transition-colors cursor-pointer"
+        >
+          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-white/15 flex items-center justify-center shadow-lg">
+            {pendingPlayOnResolve ? (
+              <div className="w-5 h-5 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
+            ) : (
+              <Play className="w-5 h-5 text-white fill-white ml-0.5" />
+            )}
+          </div>
+          <span className="text-[11px] font-medium text-zinc-400">
+            {pendingPlayOnResolve ? 'Preparando vídeo...' : 'Carregando vídeo...'}
+          </span>
+        </button>
+      ) : isDirectVideo ? (
+        <MinimalDirectVideoPlayer
+          src={videoUrl}
           title={title}
-          className="w-full h-full border-0"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-          allowFullScreen
+          loop={loop}
+          autoplay={pendingPlayOnResolve}
+          lazyDeactivate={true}
+          onDeactivate={handleDeactivate}
         />
-      </div>
+      ) : resolvedCanva?.mp4Url ? (
+        <MinimalDirectVideoPlayer
+          src={resolvedCanva.mp4Url}
+          poster={resolvedCanva.posterUrl}
+          title={title}
+          loop={loop}
+          autoplay={pendingPlayOnResolve}
+          lazyDeactivate={true}
+          onDeactivate={handleDeactivate}
+          onResumeCheck={handleResumeCheck}
+          onError={handleCanvaPlaybackError}
+        />
+      ) : !isOnline ? (
+        <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2 p-4 text-center text-zinc-400">
+          <WifiOff className="w-7 h-7 text-amber-400" />
+          <span className="text-xs font-semibold text-white">Vídeo indisponível offline</span>
+          <span className="text-[11px] text-zinc-400 max-w-xs">
+            Conecte-se à internet para carregar ou concluir o download offline dos vídeos no aparelho.
+          </span>
+        </div>
+      ) : isCanvaEmbed ? (
+        <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-3 p-4 text-center text-zinc-400">
+          <span className="text-xs font-semibold text-white">Não foi possível carregar este vídeo agora</span>
+          <button
+            type="button"
+            onClick={() => {
+              retryCountRef.current = 0;
+              invalidateCanvaMediaCache(embedSrc);
+              setPendingPlayOnResolve(true);
+              setResolveNonce((n) => n + 1);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white text-xs font-bold transition-colors"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            <span>Tentar novamente</span>
+          </button>
+        </div>
+      ) : (
+        <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
+          <iframe
+            key={embedSrc}
+            ref={iframeRef}
+            onLoad={handleIframeLoad}
+            src={embedSrc}
+            title={title}
+            loading="eager"
+            className="w-full h-full border-0"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            allowFullScreen
+          />
+        </div>
+      )}
     </div>
   );
 };
@@ -111,6 +340,20 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
 
   // Card 7 Interactive Calculator
   const [progressionMetric, setProgressionMetric] = useState<'carga' | 'amplitude' | 'volume' | 'frequencia' | 'velocidade'>('carga');
+
+  // Lightweight metadata warm (~300B JSON) for Card 4 Master Lesson so VideoPlayerModal opens ready to play
+  useEffect(() => {
+    if (card.slug !== 'padroes-de-movimento') return;
+    const embedUrl = getEmbedUrl(MASTER_LESSON_VIDEO_URL, false);
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.onLine &&
+      isCanvaDesignUrl(embedUrl) &&
+      !getCachedCanvaMedia(embedUrl)
+    ) {
+      resolveCanvaMedia(embedUrl).catch(() => {});
+    }
+  }, [card.slug]);
 
   const filteredExercises = EXERCISES_DATABASE.filter(ex => {
     if (ex.category === 'unilaterais' || ex.category === 'estabilidade' || ex.category === 'extensao_joelho') return false;
@@ -185,18 +428,11 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
             </div>
 
             {/* Embedded Video Window Ready to Play */}
-            <div className="space-y-2 pt-1">
-              <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl">
-                <iframe
-                  src="https://www.canva.com/design/DAHZNUPpevg/SQT7by0KZ9IJ5lAIReP-mg/watch?embed"
-                  title="Conteúdo Obrigatório - A Regra de Ouro do Joelho Novo"
-                  className="w-full h-full border-0"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                  allowFullScreen
-                />
-              </div>
-            </div>
+            <ExerciseVideoEmbed
+              videoUrl={INTRO_VIDEO_URL}
+              title="Conteúdo Obrigatório - A Regra de Ouro do Joelho Novo"
+              loop={false}
+            />
           </div>
 
           <div className="space-y-3 bg-zinc-900/60 p-5 rounded-2xl border border-white/5">
@@ -362,7 +598,7 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
               onClick={() => setActiveVideo({
                 title: "Aula Mestre (Padrões de movimento)",
                 description: "Compreenda como o alinhamento e a sinergia entre quadril, joelho e tornozelo distribuem as forças articulares com máxima eficiência e zero dor.",
-                url: "https://www.canva.com/design/DAHdWcqJ_A4/QWumSleWgKonjXDoxlsO9Q/view?embed",
+                url: MASTER_LESSON_VIDEO_URL,
                 loop: false
               })}
               className="w-full py-3 px-4 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white font-extrabold text-xs tracking-wider shadow-md shadow-[#FF6A00]/20 flex items-center justify-center gap-2 transition-all"

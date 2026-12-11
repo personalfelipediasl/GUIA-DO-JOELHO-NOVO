@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ViewMode, CardItem } from './types';
 import { APP_CARDS } from './data/appData';
 import { Header } from './components/Header';
@@ -9,28 +9,63 @@ import { AssistantDecisionTree } from './components/AssistantDecisionTree';
 import { ChecklistTool } from './components/ChecklistTool';
 import { PwaInstallModal } from './components/PwaInstallModal';
 import { AssistantFloatingButton } from './components/AssistantFloatingButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { usePWAInstall } from './hooks/usePWAInstall';
+import { clearCanvaMediaSessionCache } from './components/VideoPlayerModal';
+import { releaseAllActiveOfflineVideos } from './utils/offlineStorage';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('welcome');
   const [selectedCard, setSelectedCard] = useState<CardItem | null>(null);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
-  const [isPwaInstalled, setIsPwaInstalled] = useState<boolean>(false);
+  const [sessionEpoch, setSessionEpoch] = useState<number>(0);
+  const { isInstalled: isPwaInstalled } = usePWAInstall();
 
-  useEffect(() => {
-    // Check if user previously opened app
-    const hasStarted = localStorage.getItem('joelho_novo_has_started');
-    if (hasStarted === 'true') {
-      setCurrentView('home');
-    }
+  const resetToFreshStart = useCallback(() => {
+    // Pause and unload any live media decoders cleanly
+    document.querySelectorAll('video').forEach((videoEl) => {
+      try {
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
+      } catch {
+        // Ignore cleanup errors
+      }
+    });
+    releaseAllActiveOfflineVideos();
+    clearCanvaMediaSessionCache();
 
-    // Check PWA display mode
-    if (window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone) {
-      setIsPwaInstalled(true);
-    }
+    setIsPwaModalOpen(false);
+    setSelectedCard(null);
+    setCurrentView('welcome');
+    setSessionEpoch((e) => e + 1);
+    window.scrollTo({ top: 0 });
   }, []);
 
+  useEffect(() => {
+    // Ensure reopening always starts from the welcome screen like the very first launch
+    localStorage.removeItem('joelho_novo_has_started');
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        resetToFreshStart();
+      }
+    };
+
+    const handlePageHide = () => {
+      resetToFreshStart();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [resetToFreshStart]);
+
   const handleStartApp = () => {
-    localStorage.setItem('joelho_novo_has_started', 'true');
     setCurrentView('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -49,8 +84,8 @@ export default function App() {
 
   const handleNavigate = (view: ViewMode) => {
     if (view === 'welcome') {
-      // User requested welcome view reset
-      setCurrentView('welcome');
+      resetToFreshStart();
+      return;
     } else if (view === 'home') {
       setSelectedCard(null);
       setCurrentView('home');
@@ -67,7 +102,8 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-white flex flex-col font-['Poppins',sans-serif] selection:bg-[#FF6A00] selection:text-white">
+    <div className="min-h-screen safe-top-offset bg-[#0D0D0D] text-white flex flex-col font-['Poppins',sans-serif] selection:bg-[#FF6A00] selection:text-white">
+      <div className="safe-top-bar" aria-hidden="true" />
       {/* Header - shown on all views except full welcome screen */}
       {currentView !== 'welcome' && (
         <Header
@@ -78,8 +114,11 @@ export default function App() {
         />
       )}
 
+      {/* Offline & Local Download Status Banner */}
+      <OfflineIndicator />
+
       {/* Main View Router */}
-      <main className="flex-1 w-full">
+      <main key={sessionEpoch} className="flex-1 w-full">
         {currentView === 'welcome' && (
           <WelcomeScreen
             onStart={handleStartApp}
