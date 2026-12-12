@@ -21,7 +21,13 @@ interface SwGlobalScope {
 clientsClaim();
 
 cleanupOutdatedCaches();
-precacheAndRoute((self as unknown as SwGlobalScope).__WB_MANIFEST || []);
+const precacheEntries = ((self as unknown as SwGlobalScope).__WB_MANIFEST || []).filter(
+  (entry) => {
+    const entryUrl = typeof entry === 'string' ? entry : entry.url;
+    return !entryUrl.endsWith('manifest.webmanifest');
+  }
+);
+precacheAndRoute(precacheEntries);
 
 // Serve cached offline videos with full HTTP 206 Partial Content byte-range support (essential for iOS Safari & Android)
 async function serveOfflineVideo(request: Request): Promise<Response> {

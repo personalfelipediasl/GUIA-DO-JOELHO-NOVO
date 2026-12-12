@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -6,6 +7,10 @@ import { resolveCanvaVideo } from './lib/canvaVideo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function isIosUserAgent(ua: string): boolean {
+  return /iPhone|iPad|iPod/i.test(ua);
+}
 
 async function startServer() {
   const app = express();
@@ -23,6 +28,17 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json(resolved);
+  });
+
+  app.get('/manifest.webmanifest', (req, res, next) => {
+    const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
+    res.setHeader('Vary', 'User-Agent');
+    if (isIosUserAgent(ua)) {
+      res.setHeader('Cache-Control', 'no-store, must-revalidate');
+      res.status(404).end();
+      return;
+    }
+    next();
   });
 
   if (process.env.NODE_ENV !== 'production') {
@@ -69,6 +85,21 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    const sendHtmlForRequest = (req: express.Request, res: express.Response) => {
+      const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
+      const htmlPath = path.join(distPath, 'index.html');
+      res.setHeader('Vary', 'User-Agent');
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      if (isIosUserAgent(ua)) {
+        const html = fs.readFileSync(htmlPath, 'utf-8').replace(/<link[^>]+rel=["']manifest["'][^>]*>/gi, '');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(html);
+        return;
+      }
+      res.sendFile(htmlPath);
+    };
+
+    app.get(['/', '/index.html'], sendHtmlForRequest);
     app.use(
       express.static(distPath, {
         setHeaders: (res, filePath) => {
@@ -82,10 +113,7 @@ async function startServer() {
         },
       })
     );
-    app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    app.get('*', sendHtmlForRequest);
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {

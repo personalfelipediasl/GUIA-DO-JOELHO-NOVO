@@ -9,10 +9,24 @@
     <meta name="theme-color" content="#0D0D0D" />
     <meta name="background-color" content="#0D0D0D" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Joelho Novo" />
     <meta name="application-name" content="Guia do Joelho Novo" />
+    <script>
+      (function () {
+        var ua = navigator.userAgent || '';
+        var isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+        if (!isIos) return;
+        var clean = function () {
+          document.querySelectorAll('link[rel="manifest"], meta[name="apple-mobile-web-app-capable"], meta[name="apple-mobile-web-app-status-bar-style"]').forEach(function (el) {
+            el.parentNode && el.parentNode.removeChild(el);
+          });
+        };
+        clean();
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', clean, { once: true });
+        }
+      })();
+    </script>
     <meta name="description" content="Aprenda a interpretar qualquer treino de musculação para proteger seus joelhos com autonomia e inteligência." />
     <meta property="og:title" content="Guia do Joelho Novo" />
     <meta property="og:description" content="Aplicativo PWA premium de interpretação de treinos de musculação e proteção do joelho." />

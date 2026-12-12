@@ -30,7 +30,7 @@ import {
 import { AssistantDecisionTree } from './AssistantDecisionTree';
 import { ChecklistTool } from './ChecklistTool';
 import { releaseOfflineVideo } from '../utils/offlineStorage';
-import { isIosStandaloneWebApp, useOnlineStatus } from '../hooks/usePWAInstall';
+import { isIosDevice, isIosStandaloneWebApp, useOnlineStatus } from '../hooks/usePWAInstall';
 
 const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boolean }> = ({
   videoUrl,
@@ -506,18 +506,24 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
             <div className="flex items-center gap-3">
               <Smartphone className="w-6 h-6 text-[#FF6A00]" />
               <h3 className="text-sm font-bold text-white font-['Montserrat']">
-                Como Instalar na Tela Inicial do Celular (PWA)
+                {isIosDevice()
+                  ? 'Como Criar Atalho na Tela Inicial do iPhone'
+                  : 'Como Instalar na Tela Inicial do Celular (PWA)'}
               </h3>
             </div>
             <p className="text-xs text-zinc-300 leading-relaxed">
-              O Guia do Joelho Novo foi desenvolvido com tecnologia PWA para funcionar como um aplicativo nativo no iPhone e Android sem precisar baixar na App Store ou Google Play.
+              {isIosDevice()
+                ? 'Adicione o Guia do Joelho Novo como um atalho na Tela de Início do iPhone para acessar com 1 toque pelo Safari (sem marcar a opção "Abrir como Web App"), garantindo reprodução fluida de todos os vídeos.'
+                : 'O Guia do Joelho Novo foi desenvolvido com tecnologia PWA para funcionar como um aplicativo nativo no Android sem precisar baixar na Google Play (e via atalho direto na Tela de Início no iPhone).'}
             </p>
             <button
               id="btn-card2-open-pwa-modal"
               onClick={onOpenPwaModal}
               className="py-2.5 px-4 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-[#FF6A00]/20 flex items-center gap-2"
             >
-              <span>Ver Passo a Passo de Instalação</span>
+              <span>
+                {isIosDevice() ? 'Ver Passo a Passo do Atalho' : 'Ver Passo a Passo de Instalação'}
+              </span>
             </button>
           </div>
         </div>

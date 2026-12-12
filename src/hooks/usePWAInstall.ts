@@ -71,10 +71,13 @@ export function useOfflineSync(): OfflineSyncState & { startSync: () => Promise<
 }
 
 export function usePWAInstall() {
+  const isIos = isIosDevice();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandaloneMode());
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => !isIos && isStandaloneMode());
 
   useEffect(() => {
+    if (isIos) return;
+
     persistAppDataSnapshot();
 
     if (isStandaloneMode()) {
@@ -99,10 +102,10 @@ export function usePWAInstall() {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [isIos]);
 
   const promptInstall = useCallback(async () => {
-    if (!deferredPrompt) return false;
+    if (isIos || !deferredPrompt) return false;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
     setDeferredPrompt(null);
@@ -112,11 +115,12 @@ export function usePWAInstall() {
       return true;
     }
     return false;
-  }, [deferredPrompt]);
+  }, [deferredPrompt, isIos]);
 
   return {
-    canInstall: Boolean(deferredPrompt) && !isInstalled,
-    isInstalled,
+    isIos,
+    canInstall: !isIos && Boolean(deferredPrompt) && !isInstalled,
+    isInstalled: !isIos && isInstalled,
     promptInstall,
   };
 }

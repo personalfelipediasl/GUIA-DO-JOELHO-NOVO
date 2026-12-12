@@ -1,5 +1,6 @@
 import React from 'react';
 import { Shield, ChevronRight, CheckCircle2, Zap, Smartphone, Sparkles } from 'lucide-react';
+import { isIosDevice } from '../hooks/usePWAInstall';
 
 interface WelcomeScreenProps {
   onStart: () => void;
@@ -7,6 +8,8 @@ interface WelcomeScreenProps {
 }
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onStart, onOpenPwaModal }) => {
+  const isIos = isIosDevice();
+
   return (
     <div className="min-h-[calc(100vh-60px)] flex flex-col justify-between items-center px-4 py-8 max-w-lg mx-auto text-center relative overflow-hidden">
       {/* Background Ambient Glow */}
@@ -20,7 +23,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onStart, onOpenPwa
           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-zinc-900/80 border border-white/10 text-zinc-300 hover:text-white hover:border-[#FF6A00]/50 transition-all duration-200"
         >
           <Smartphone className="w-3.5 h-3.5 text-[#FF6A00]" />
-          <span>Disponível como PWA</span>
+          <span>{isIos ? 'Atalho na Tela Inicial' : 'Disponível como PWA'}</span>
         </button>
       </div>
 

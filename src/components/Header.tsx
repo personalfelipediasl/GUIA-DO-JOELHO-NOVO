@@ -1,6 +1,7 @@
 import React from 'react';
 import { Shield, Smartphone, Compass, RefreshCw } from 'lucide-react';
 import { ViewMode } from '../types';
+import { isIosDevice } from '../hooks/usePWAInstall';
 
 interface HeaderProps {
   currentView: ViewMode;
@@ -15,6 +16,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenPwaModal,
   isPwaInstalled,
 }) => {
+  const isIos = isIosDevice();
+
   return (
     <header className="sticky sticky-safe-top z-40 w-full bg-[#0D0D0D] border-b border-white/10 px-4 py-3 transition-all duration-200">
       <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
@@ -34,7 +37,7 @@ export const Header: React.FC<HeaderProps> = ({
               Guia do <span className="text-[#FF6A00]">Joelho Novo</span>
             </h1>
             <p className="text-[10px] text-zinc-400 font-medium tracking-wide">
-              PWA • Autonomia no Treino
+              {isIos ? 'Atalho • Autonomia no Treino' : 'PWA • Autonomia no Treino'}
             </p>
           </div>
         </button>
@@ -55,16 +58,16 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="hidden xs:inline">Assistente</span>
           </button>
 
-          {/* PWA Install Button */}
+          {/* PWA Install / iOS Shortcut Button */}
           {!isPwaInstalled && (
             <button
               id="btn-header-pwa-install"
               onClick={onOpenPwaModal}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-gradient-to-r from-[#FF6A00]/20 to-[#FF8A00]/10 border border-[#FF6A00]/40 text-[#FF6A00] hover:bg-[#FF6A00]/30 transition-all duration-200"
-              title="Instalar App na Tela Inicial"
+              title={isIos ? 'Adicionar Atalho na Tela Inicial' : 'Instalar App na Tela Inicial'}
             >
               <Smartphone className="w-3.5 h-3.5 animate-pulse" />
-              <span className="hidden sm:inline">Instalar App</span>
+              <span className="hidden sm:inline">{isIos ? 'Atalho na Tela' : 'Instalar App'}</span>
             </button>
           )}
 
