@@ -19,7 +19,7 @@ export const Header: React.FC<HeaderProps> = ({
   const isIos = isIosDevice();
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#0D0D0D] border-b border-white/10 px-4 pb-3 header-safe-top transition-all duration-200">
+    <header className="sticky top-0 z-40 w-full bg-[#0D0D0D] border-b border-white/10 px-4 py-2.5 transition-all duration-200">
       <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
         {/* Logo & Brand */}
         <button

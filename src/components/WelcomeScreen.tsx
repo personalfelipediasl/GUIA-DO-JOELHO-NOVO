@@ -11,7 +11,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onStart, onOpenPwa
   const isIos = isIosDevice();
 
   return (
-    <div className="min-h-[calc(100vh-60px)] flex flex-col justify-between items-center px-4 pb-8 welcome-safe-top max-w-lg mx-auto text-center relative overflow-hidden">
+    <div className="min-h-[calc(100vh-60px)] flex flex-col justify-between items-center px-4 py-6 max-w-lg mx-auto text-center relative overflow-hidden">
       {/* Background Ambient Glow */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-[#FF6A00]/15 rounded-full blur-3xl pointer-events-none" />
 
