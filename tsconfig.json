@@ -21,15 +21,6 @@
       ]
     },
     "allowImportingTsExtensions": true,
-    "noEmit": true,
-    "types": [
-      "node",
-      "vite/client",
-      "vite-plugin-pwa/client"
-    ]
-  },
-  "exclude": [
-    "dist",
-    "node_modules"
-  ]
+    "noEmit": true
+  }
 }

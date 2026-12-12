@@ -1,11 +1,5 @@
 import { CardItem, Exercise, FAQItem, AssistantQuestion } from '../types';
 
-export const INTRO_VIDEO_URL =
-  'https://www.canva.com/design/DAHZNUPpevg/SQT7by0KZ9IJ5lAIReP-mg/view?embed';
-
-export const MASTER_LESSON_VIDEO_URL =
-  'https://www.canva.com/design/DAHdWcqJ_A4/QWumSleWgKonjXDoxlsO9Q/view?embed';
-
 export const APP_CARDS: CardItem[] = [
   {
     id: 1,
@@ -100,64 +94,35 @@ export const APP_CARDS: CardItem[] = [
 ];
 
 export const EXERCISES_DATABASE: Exercise[] = [
-  // Flexão de Quadril + Joelho (Ordem Alfabética)
+  // Flexão de Quadril + Joelho
   {
-    id: 'afundo',
-    name: 'Afundo Estático / Passada',
+    id: 'agachamento',
+    name: 'Agachamento Livre / Taça (Goblet)',
     category: 'flexao',
     categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Exercício unilateral fundamental para corrigir assimetrias de força e controle de estabilidade entre os joelhos.',
-    commonErrors: [
-      'Passada muito curta fazendo o joelho da frente avançar excessivamente sem peso no calcanhar',
-      'Desestabilizar a bacia para os lados (falta de ativação do glúteo médio)'
-    ],
-    application: 'Mantenha o peso distribuído principalmente na perna da frente (80% no calcanhar/meio do pé). O joelho de trás desce em direção ao chão.',
-    protectedProgression: 'Comece com o afundo estático sem carga adicional antes de evoluir para passadas caminhando.',
-    videoUrl: 'https://www.canva.com/design/DAHc-6urpFw/WsAxyktMmVtAJMMn6CkEcA/view?embed'
-  },
-  {
-    id: 'bulgaro',
-    name: 'Agachamento Búlgaro (Split Squat Elevado)',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Um dos exercícios mais eficientes do mundo para membros inferiores. Alto recrutamento muscular com menor carga absoluta necessária.',
-    commonErrors: [
-      'Apoio do pé traseiro em banco alto demais provocando hiperextensão da virilha/quadril',
-      'Balançar o joelho da frente lateralmente'
-    ],
-    application: 'Apoie apenas a ponta ou peito do pé traseiro em uma superfície estável de 30-40cm. Incline o tronco levemente para a frente para engajar o glúteo.',
-    protectedProgression: 'Use peso corporal primeiro. Ao dominar a estabilidade de joelho, adicione halteres mantendo a execução impecável.',
-    videoUrl: 'https://www.canva.com/design/DAHc-xuBm80/hPsWcoIg7i0kxy1LwA5oxg/view?embed'
-  },
-  {
-    id: 'agachamento-halteres',
-    name: 'Agachamento com Halteres',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Variação prática com halteres ao lado do corpo, distribuindo a carga entre quadril, joelho e tornozelo com conforto postural.',
+    description: 'O agachamento é o rei dos padrões de membros inferiores. Ensina a distribuir a carga entre quadril, joelho e tornozelo.',
     commonErrors: [
       'Valgo dinâmico (deixar os joelhos desabarem para dentro ao subir)',
       'Acelerar demais a descida sem controle da rotação de joelho',
       'Descolar os calcanhares do chão concentrando pressão excessiva na patela'
     ],
-    application: 'Afaste os pés na largura dos ombros com leve rotação externa (15° a 30°). Segure os halteres ao lado do corpo, empurre o chão e mantenha o peito aberto.',
-    protectedProgression: 'Inicie com cargas leves mantendo amplitude confortável (até 90° de flexão). Só aumente profundidade ou carga se o joelho permanecer sem dor nas 24h seguintes.',
-    videoUrl: 'https://www.canva.com/design/DAHc-xtylGE/tSzOXFApjymcrKA5MgCuhA/view?embed'
+    application: 'Afaste os pés na largura dos ombros com leve rotação externa (15° a 30°). Pense em empurrar o chão e manter o peito aberto.',
+    protectedProgression: 'Inicie com Agachamento Taça (Goblet) mantendo amplitude confortável (até 90° de flexão). Só aumente profundidade se o joelho permanecer sem dor nas 24h seguintes.',
+    videoUrl: 'https://www.youtube.com/embed/MVMNK0HiI_c'
   },
   {
-    id: 'agachamento-livre',
-    name: 'Agachamento Livre',
+    id: 'hack',
+    name: 'Agachamento Hack Machine',
     category: 'flexao',
     categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'O agachamento livre é a base fundamental para força e controle articular dos membros inferiores, distribuindo a carga entre quadril, joelho e tornozelo.',
+    description: 'Oferece suporte total à coluna, permitindo focar a força nos quadríceps com trajetória guiada.',
     commonErrors: [
-      'Valgo dinâmico (deixar os joelhos desabarem para dentro ao subir)',
-      'Acelerar demais a descida sem controle do movimento',
-      'Descolar os calcanhares do chão concentrando pressão excessiva na patela'
+      'Posicionar os pés muito embaixo na plataforma, gerando cisalhamento patelar alto',
+      'Descolar o quadril do encosto no ponto mais fundo do movimento'
     ],
-    application: 'Afaste os pés na largura dos ombros com leve rotação externa (15° a 30°). Empurre o chão por igual com os pés e mantenha o tronco firme.',
-    protectedProgression: 'Mantenha amplitude confortável e controle na descida. Só aumente a profundidade ou carga se o joelho permanecer sem dor nas 24h seguintes.',
-    videoUrl: 'https://youtu.be/eYVqm5HJjKQ?is=b-mH1nggGYTTRDGB'
+    application: 'Posicione os pés na parte média/alta da plataforma. Mantenha os joelhos alinhados com o 2º e 3º dedos do pé.',
+    protectedProgression: 'Limite a descida onde a articulação não reclame. Cargas moderadas com tempo controlado (3 segundos na descida).',
+    videoUrl: 'https://www.youtube.com/embed/0tn5K9NlCfo'
   },
   {
     id: 'smith',
@@ -171,92 +136,7 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Mantenha os pés ligeiramente à frente do eixo da barra para permitir boa flexão de quadril sem projeção excessiva da tíbia.',
     protectedProgression: 'Evite travamento articular no topo. Foque em contração constante do quadríceps e glúteos.',
-    videoUrl: 'https://www.canva.com/design/DAHc--0t99Y/BfCaPDmVN8WBpvAxTnKTmQ/view?embed'
-  },
-  {
-    id: 'sumo-barra',
-    name: 'Agachamento Sumô com Barra',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Variação com barra em base ampla que recruta fortemente adutores e glúteos, permitindo manter o tronco mais ereto e menor estresse anterior no joelho.',
-    commonErrors: [
-      'Não alinhar joelhos na mesma direção das pontas dos pés',
-      'Arredondar a lombar ao descer com a barra'
-    ],
-    application: 'Base afastada com pés apontados para fora (~45°). Empurre os joelhos para fora acompanhando a linha dos pés durante toda a descida e subida.',
-    protectedProgression: 'Ajuste a carga de forma gradual preservando o alinhamento pélvico e sem dor patelar.',
-    videoUrl: 'https://www.canva.com/design/DAHdV1T5qmk/xLFY-8ywgaXVUuwiml0QsQ/view?embed'
-  },
-  {
-    id: 'sumo',
-    name: 'Agachamento Sumô com Halter / Kettlebell',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Base mais ampla que recruta adutores e glúteo máximo, reduzindo a tensão direta no tendão patelar.',
-    commonErrors: [
-      'Não girar os pés e joelhos para fora na mesma linha de 45°',
-      'Inclinar excessivamente o tronco para a frente'
-    ],
-    application: 'Base bem afastada, joelhos obrigatoriamente apontando para a direção dos dedos dos pés. Ativação forte dos glúteos.',
-    protectedProgression: 'Excelente variação para quem sente desconforto no agachamento convencional.',
-    videoUrl: 'https://www.canva.com/design/DAHc-3bhCys/mXO3kE-EgEVn2q3t0OLUlA/view?embed'
-  },
-  {
-    id: 'agachamento-taca',
-    name: 'Agachamento Taça (Goblet)',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'O agachamento taça favorece o alinhamento do tronco pela carga frontal, sendo excelente para aprender o padrão de agachar sem sobrecarregar os joelhos.',
-    commonErrors: [
-      'Valgo dinâmico (deixar os joelhos desabarem para dentro ao subir)',
-      'Acelerar demais a descida sem controle do movimento',
-      'Descolar os calcanhares do chão concentrando pressão excessiva na patela'
-    ],
-    application: 'Segure um halter ou kettlebell junto ao peito, afaste os pés na largura dos ombros com leve rotação externa (15° a 30°) e desça com o tronco firme.',
-    protectedProgression: 'Mantenha amplitude confortável (até 90° de flexão) e cadência controlada. Só aumente profundidade se o joelho permanecer sem dor nas 24h seguintes.',
-    videoUrl: 'https://www.canva.com/design/DAHc-6CHA3o/g6fgpYZZHoncUlXjXBmqZQ/view?embed'
-  },
-  {
-    id: 'extensora',
-    name: 'Cadeira Extensora',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Isolamento direto do quadríceps. Pode ser uma ferramenta fantástica ou uma vilã se usada com excesso de carga e sem ajuste de apoio.',
-    commonErrors: [
-      'Ajustar o rolo muito alto na canela ou utilizar impactos bruscos no final da extensão',
-      'Usar cargas excessivas que fazem o quadril descolar do banco'
-    ],
-    application: 'Ajuste o eixo de rotação da máquina exatamente alinhado com o eixo lateral do seu joelho. Encoste completamente as costas no apoio.',
-    protectedProgression: 'Trabalhe com cadência controlada (2s para subir, 3s para descer). Se houver desconforto fêmoro-patelar, evite a extensão total final (últimos 15° de travamento) ou use isometria a 45°.',
-    videoUrl: 'https://www.canva.com/design/DAHc--IO0FQ/NyFI0TZJ3BO96Q49839AEg/view?embed'
-  },
-  {
-    id: 'cadeira-flexora',
-    name: 'Cadeira Flexora',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Fortalecimento isolado dos isquiotibiais na máquina sentada, essencial para proteger e equilibrar as forças posteriores no joelho.',
-    commonErrors: [
-      'Descolar o quadril do banco durante a flexão dos joelhos',
-      'Soltar o peso bruscamente na volta sem controle excêntrico'
-    ],
-    application: 'Alinhe o eixo do aparelho ao eixo lateral do joelho, ajuste o apoio acima dos tornozelos e execute a flexão com retorno lento.',
-    protectedProgression: 'Controle 3 segundos na fase de retorno e evite cargas que causem desconforto na região posterior do joelho.',
-    videoUrl: 'https://www.canva.com/design/DAHdVwUh-Rk/q6bNliYShcvyvigiIHyNtw/view?embed'
-  },
-  {
-    id: 'hack',
-    name: 'Hack Inverso',
-    category: 'flexao',
-    categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Realizado de frente para o aparelho, neste movimento a coluna fica fora do apoio, o que necessita forte controle do core para estabilizar o tronco enquanto recruta quadríceps e glúteos.',
-    commonErrors: [
-      'Perder a estabilidade da coluna e do tronco por falta de ativação do core (coluna fora do apoio)',
-      'Posicionar os pés muito próximos à base, gerando cisalhamento patelar alto'
-    ],
-    application: 'Posicione o corpo de frente para o apoio mantendo a coluna fora do apoio, ative firmemente o core durante toda a execução e alinhe os joelhos com o 2º e 3º dedos do pé.',
-    protectedProgression: 'Priorize o controle do core e a estabilidade da coluna antes de elevar a carga. Limite a descida onde a articulação não reclame com tempo controlado (3 segundos na descida).',
-    videoUrl: 'https://www.canva.com/design/DAHc-02-8xc/ZTY7mQkuFDBdi2Jl8xnPgQ/view?embed'
+    videoUrl: 'https://www.canva.com/design/DAHc-q8y1s8/4TSr0e7WmI0OSLt_01L3mA/watch?embed'
   },
   {
     id: 'leg-press',
@@ -270,25 +150,67 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Afaste os pés no meio do carrinho. Mantenha os joelhos apontando na direção das pontas dos pés durante toda a amplitude.',
     protectedProgression: 'Defina travas de segurança adequadas no aparelho. Não busque a amplitude máxima sacrificando o alinhamento patelar.',
-    videoUrl: 'https://www.canva.com/design/DAHc-6GbbY8/xOSTy9eVhC8Zps_6y28Tmg/view?embed'
+    videoUrl: 'https://www.youtube.com/embed/yZmx_Ac3880'
   },
   {
-    id: 'levantamento-terra',
-    name: 'Levantamento Terra',
+    id: 'sumo',
+    name: 'Agachamento Sumô',
     category: 'flexao',
     categoryLabel: 'Flexão de Quadril + Joelho',
-    description: 'Exercício multiarticular completo que integra força de quadril, posteriores, glúteos e estabilização segura dos joelhos.',
+    description: 'Base mais ampla que recruta adutores e glúteo máximo, reduzindo a tensão direta no tendão patelar.',
     commonErrors: [
-      'Afastar a barra do corpo sobrecarregando a lombar',
-      'Dobrar excessivamente os joelhos projetando as canelas para a frente na saída'
+      'Não girar os pés e joelhos para fora na mesma linha de 45°',
+      'Inclinar excessivamente o tronco para a frente'
     ],
-    application: 'Mantenha a barra rente às canelas e coxas, peito aberto e empurre o chão com os pés mantendo a coluna neutra.',
-    protectedProgression: 'Priorize técnica perfeita e controle na descida antes de progredir a carga.',
-    videoUrl: 'https://www.canva.com/design/DAHdV7R8VIs/s7hWfWlyuHuGSUSYcheNFQ/view?embed'
+    application: 'Base bem afastada, joelhos obrigatoriamente apontando para a direção dos dedos dos pés. Ativação forte dos glúteos.',
+    protectedProgression: 'Excelente variação para quem sente desconforto no agachamento convencional.',
+    videoUrl: 'https://www.youtube.com/embed/9ZuD8I6e3e4'
+  },
+  {
+    id: 'afundo',
+    name: 'Afundo Estático / Passada',
+    category: 'flexao',
+    categoryLabel: 'Flexão de Quadril + Joelho',
+    description: 'Exercício unilateral fundamental para corrigir assimetrias de força e controle de estabilidade entre os joelhos.',
+    commonErrors: [
+      'Passada muito curta fazendo o joelho da frente avançar excessivamente sem peso no calcanhar',
+      'Desestabilizar a bacia para os lados (falta de ativação do glúteo médio)'
+    ],
+    application: 'Mantenha o peso distribuído principalmente na perna da frente (80% no calcanhar/meio do pé). O joelho de trás desce em direção ao chão.',
+    protectedProgression: 'Comece com o afundo estático sem carga adicional antes de evoluir para passadas caminhando.',
+    videoUrl: 'https://www.youtube.com/embed/q0_pL1dJ-5g'
+  },
+  {
+    id: 'bulgaro',
+    name: 'Agachamento Búlgaro (Split Squat Elevado)',
+    category: 'flexao',
+    categoryLabel: 'Flexão de Quadril + Joelho',
+    description: 'Um dos exercícios mais eficientes do mundo para membros inferiores. Alto recrutamento muscular com menor carga absoluta necessária.',
+    commonErrors: [
+      'Apoio do pé traseiro em banco alto demais provocando hiperextensão da virilha/quadril',
+      'Balançar o joelho da frente lateralmente'
+    ],
+    application: 'Apoie apenas a ponta ou peito do pé traseiro em uma superfície estável de 30-40cm. Incline o tronco levemente para a frente para engajar o glúteo.',
+    protectedProgression: 'Use peso corporal primeiro. Ao dominar a estabilidade de joelho, adicione halteres mantendo a execução impecável.',
+    videoUrl: 'https://www.youtube.com/embed/2C-uNgKwPLE'
+  },
+  {
+    id: 'step-up',
+    name: 'Subida no Banco (Step Up)',
+    category: 'flexao',
+    categoryLabel: 'Flexão de Quadril + Joelho',
+    description: 'Simula o movimento funcional de subir degraus, excelente para desenvolver equilíbrio e força unilateral de quadríceps e glúteo.',
+    commonErrors: [
+      'Dar um "impulso" forte com a perna de baixo no chão em vez de subir usando apenas a perna do banco',
+      'Banco alto demais (acima da altura do joelho) gerando pinçamento'
+    ],
+    application: 'Escolha uma caixa ou banco na altura do joelho ou ligeiramente abaixo. Coloque todo o pé na caixa e suba controlando a descida.',
+    protectedProgression: 'Inicie com altura baixa (20-30cm). O foco total está na descida lenta e controlada (fase excêntrica de 3 a 4 segundos).',
+    videoUrl: 'https://www.youtube.com/embed/d3d_3h_7JgY'
   },
   {
     id: 'avanco',
-    name: 'Passadas (Avanço / Passada Dinâmica)',
+    name: 'Avanço / Passada Dinâmica',
     category: 'flexao',
     categoryLabel: 'Flexão de Quadril + Joelho',
     description: 'Trabalha a desaceleração do corpo em movimento, exigindo alta estabilidade proprioceptiva da patela.',
@@ -297,23 +219,23 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Passada firme, aterrissando primeiro com o calcanhar e absorvendo o impacto suavemente com o quadril.',
     protectedProgression: 'Faça primeiro o afundo estático antes de avançar para a passada caminhando.',
-    videoUrl: 'https://www.canva.com/design/DAHdV2Rpb5Q/z1QljjhP3sh0kP80LVogbw/view?embed'
+    videoUrl: 'https://www.youtube.com/embed/L8fvypPr60w'
   },
 
-  // Dominantes de Quadril (Ordem Alfabética)
+  // Dominantes de Quadril
   {
-    id: 'cadeira-abdutora',
-    name: 'Cadeira Abdutora',
+    id: 'stiff',
+    name: 'Stiff com Halteres ou Barra',
     category: 'dominantes_quadril',
     categoryLabel: 'Dominantes de Quadril',
-    description: 'Fortalecimento direto dos glúteos médio e mínimo. Os glúteos são os grandes estabilizadores dos joelhos e evitam o valgo dinâmico.',
+    description: 'Foco nos isquiotibiais e glúteo máximo. Fortalecer a cadeia posterior é o segredo para equilibrar as forças no joelho. (ATENÇÃO IMPORTANTE: Pessoas que passaram por cirurgia de ligamento cruzado [LCA] com enxerto retirado do tendão femoral/isquiotibiais podem sentir dor atrás da coxa se a cirurgia for recente. Muita atenção neste exercício nestes casos).',
     commonErrors: [
-      'Balançar o tronco para frente compensando com os flexores do quadril',
-      'Soltar a carga na volta de forma descontrolada'
+      'Dobrar demais os joelhos transformando o Stiff em um agachamento mal feito',
+      'Arredondar a coluna lombar ao descer a carga'
     ],
-    application: 'Sente-se com as costas bem apoiadas, abra as pernas de forma firme e controle o retorno.',
-    protectedProgression: 'Adicione 2 segundos de pausa isométrica no ponto de abertura máxima.',
-    videoUrl: 'https://www.canva.com/design/DAHc-xB5GOA/NtRkyJk3jdxurfA391UZGQ/view?embed'
+    application: 'Mantenha os joelhos levemente destravados (semi-flexionados em ângulo fixo) e empurre o quadril para trás. Se tiver cirurgia recente de LCA com enxerto femoral, reduza o alongamento excêntrico.',
+    protectedProgression: 'Trabalhe com amplitude controlada. Pós-cirúrgicos recentes de LCA devem moderar a profundidade para evitar sobrecarregar o enxerto posterior.',
+    videoUrl: 'https://www.youtube.com/embed/1uDiW5--rA0'
   },
   {
     id: 'hip-thrust',
@@ -327,7 +249,35 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'No topo do movimento, a canela deve ficar exatamente na vertical (90° em relação ao chão). Empurre com o calcanhar.',
     protectedProgression: 'Aumente o tempo de pausa isométrica no topo de 2 segundos para máxima segurança e hipertrofia do glúteo.',
-    videoUrl: 'https://www.canva.com/design/DAHdWHpCrGI/qssmv3_uILgqtuQ7gIAVgw/view?embed'
+    videoUrl: 'https://www.youtube.com/embed/SEdqd1n0cvg'
+  },
+  {
+    id: 'cadeira-abdutora',
+    name: 'Cadeira Abdutora',
+    category: 'dominantes_quadril',
+    categoryLabel: 'Dominantes de Quadril',
+    description: 'Fortalecimento direto dos glúteos médio e mínimo. Os glúteos são os grandes estabilizadores dos joelhos e evitam o valgo dinâmico.',
+    commonErrors: [
+      'Balançar o tronco para frente compensando com os flexores do quadril',
+      'Soltar a carga na volta de forma descontrolada'
+    ],
+    application: 'Sente-se com as costas bem apoiadas, abra as pernas de forma firme e controle o retorno.',
+    protectedProgression: 'Adicione 2 segundos de pausa isométrica no ponto de abertura máxima.',
+    videoUrl: 'https://www.youtube.com/embed/SEdqd1n0cvg'
+  },
+  {
+    id: 'terra-romeno',
+    name: 'Levantamento Terra Romeno (RDL)',
+    category: 'dominantes_quadril',
+    categoryLabel: 'Dominantes de Quadril',
+    description: 'Padrão essencial de dobradiça de quadril (hip hinge) que ensina o corpo a absorver forças através do quadril e glúteos.',
+    commonErrors: [
+      'Afastar a barra das pernas durante a descida',
+      'Olhar para cima hiperestendendo o pescoço'
+    ],
+    application: 'A barra desliza rente às coxas e canelas. A cabeça acompanha o alinhamento da coluna.',
+    protectedProgression: 'Foque na desaceleração controlada (3s na descida).',
+    videoUrl: 'https://www.youtube.com/embed/JCXUYuzw4A8'
   },
   {
     id: 'ponte-gluteo',
@@ -340,21 +290,23 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Deitado de costas, joelhos dobrados a 90°, empurre o chão com os calcanhares e contraia os glúteos fortemente no topo.',
     protectedProgression: 'Progrida para ponte unilateral para testar e alinhar a força de cada glúteo.',
-    videoUrl: 'https://www.canva.com/design/DAHdWLGFEZs/qxjieoccly-RE7l8iOslOA/view?embed'
+    videoUrl: 'https://www.youtube.com/embed/v9C27sA62eA'
   },
+
+  // Extensão de Joelho
   {
-    id: 'stiff',
-    name: 'Stiff com Halteres ou Barra',
-    category: 'dominantes_quadril',
-    categoryLabel: 'Dominantes de Quadril',
-    description: 'Foco nos isquiotibiais e glúteo máximo. Fortalecer a cadeia posterior é o segredo para equilibrar as forças no joelho. (ATENÇÃO IMPORTANTE: Pessoas que passaram por cirurgia de ligamento cruzado [LCA] com enxerto retirado do tendão femoral/isquiotibiais podem sentir dor atrás da coxa se a cirurgia for recente. Muita atenção neste exercício nestes casos).',
+    id: 'extensora',
+    name: 'Cadeira Extensora',
+    category: 'extensao_joelho',
+    categoryLabel: 'Extensão de Joelho',
+    description: 'Isolamento direto do quadríceps. Pode ser uma ferramenta fantástica ou uma vilã se usada com excesso de carga e sem ajuste de apoio.',
     commonErrors: [
-      'Dobrar demais os joelhos transformando o Stiff em um agachamento mal feito',
-      'Arredondar a coluna lombar ao descer a carga'
+      'Ajustar o rolo muito alto na canela ou utilizar impactos bruscos no final da extensão',
+      'Usar cargas excessivas que fazem o quadril descolar do banco'
     ],
-    application: 'Mantenha os joelhos levemente destravados (semi-flexionados em ângulo fixo) e empurre o quadril para trás. Se tiver cirurgia recente de LCA com enxerto femoral, reduza o alongamento excêntrico.',
-    protectedProgression: 'Trabalhe com amplitude controlada. Pós-cirúrgicos recentes de LCA devem moderar a profundidade para evitar sobrecarregar o enxerto posterior.',
-    videoUrl: 'https://www.canva.com/design/DAHc-4jkJUY/nKuT5DjKINggopdSimO5kg/view?embed'
+    application: 'Ajuste o eixo de rotação da máquina exatamente alinhado com o eixo lateral do seu joelho. Encoste completamente as costas no apoio.',
+    protectedProgression: 'Trabalhe com cadência controlada (2s para subir, 3s para descer). Se houver desconforto fêmoro-patelar, evite a extensão total final (últimos 15° de travamento) ou use isometria a 45°.',
+    videoUrl: 'https://www.youtube.com/embed/Yy592e3532U'
   },
 
   // Estabilidade & Controle
