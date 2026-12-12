@@ -11,7 +11,7 @@ interface VideoPlayerModalProps {
   onNextVideo?: () => void;
 }
 
-export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: boolean = true): string => {
+export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
   if (!rawUrl) return '';
   let url = rawUrl.trim();
 
@@ -30,11 +30,9 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
     'i8q4t3pe0mjn1pe': 'https://www.canva.com/design/DAHc-q8y1s8/4TSr0e7WmI0OSLt_01L3mA/watch?embed',
   };
 
-  const canvaFlags = `${autoplay ? '&autoplay=1' : ''}${loop ? '&loop=1' : ''}`;
-
   for (const [slug, embedUrl] of Object.entries(canvaShortMap)) {
     if (url.includes(slug)) {
-      return `${embedUrl}${canvaFlags}`;
+      return loop ? `${embedUrl}&autoplay=1&loop=1` : embedUrl;
     }
   }
 
@@ -45,20 +43,20 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
       const baseCanvaUrl = url.includes('/watch')
         ? `https://www.canva.com/design/${canvaDesignMatch[1]}/${canvaDesignMatch[2]}/watch?embed`
         : `https://www.canva.com/design/${canvaDesignMatch[1]}/${canvaDesignMatch[2]}/view?embed`;
-      return `${baseCanvaUrl}${canvaFlags}`;
+      return loop ? `${baseCanvaUrl}&autoplay=1&loop=1` : baseCanvaUrl;
     }
     let resolvedCanva = url;
     if (!resolvedCanva.includes('embed')) {
       resolvedCanva = resolvedCanva.includes('?') ? `${resolvedCanva}&embed` : `${resolvedCanva}?embed`;
     }
-    return `${resolvedCanva}${canvaFlags}`;
+    return loop ? `${resolvedCanva}&autoplay=1&loop=1` : resolvedCanva;
   }
 
   // Already Vimeo player embed URL (e.g. player.vimeo.com/video/1227501790?h=93fa255171)
   if (url.includes('player.vimeo.com/video/')) {
     const [baseUrl, queryString] = url.split('?');
     const searchParams = new URLSearchParams(queryString || '');
-    searchParams.set('autoplay', autoplay ? '1' : '0');
+    if (!searchParams.has('autoplay')) searchParams.set('autoplay', '1');
     if (!searchParams.has('autopause')) searchParams.set('autopause', '0');
     if (!searchParams.has('playsinline')) searchParams.set('playsinline', '1');
     if (!searchParams.has('title')) searchParams.set('title', '0');
@@ -78,7 +76,7 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
   const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?([0-9]+)(?:\?h=([a-zA-Z0-9_-]+))?/);
   if (vimeoMatch && vimeoMatch[1]) {
     const params = new URLSearchParams({
-      autoplay: autoplay ? '1' : '0',
+      autoplay: '1',
       autopause: '0',
       playsinline: '1',
       title: '0',
@@ -114,7 +112,7 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
 
   if (videoId) {
     const params = new URLSearchParams({
-      autoplay: autoplay ? '1' : '0',
+      autoplay: '1',
       mute: '0',
       playsinline: '1',
       rel: '0',
@@ -133,11 +131,10 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
   }
 
   const loopQuery = loop ? '&loop=1' : '';
-  const autoplayQuery = `autoplay=${autoplay ? '1' : '0'}`;
   if (url.includes('?')) {
-    return `${url}&${autoplayQuery}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
+    return `${url}&autoplay=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
   }
-  return `${url}?${autoplayQuery}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
+  return `${url}?autoplay=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
 };
 
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({

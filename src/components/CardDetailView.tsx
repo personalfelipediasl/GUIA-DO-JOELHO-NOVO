@@ -359,55 +359,35 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
           </div>
 
           {/* Exercise Cards Grid */}
-          <div className="grid grid-cols-1 gap-6">
+          <div className="grid grid-cols-1 gap-3.5">
             {filteredExercises.map((ex) => (
               <div
                 key={ex.id}
-                className="p-5 sm:p-6 rounded-3xl bg-zinc-900 border border-emerald-500/30 space-y-4 shadow-xl shadow-emerald-950/20"
+                onClick={() => setSelectedExercise(ex)}
+                className="p-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 hover:border-[#FF6A00]/50 transition-all cursor-pointer space-y-2 group"
               >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 tracking-wider">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-[#FF6A00] uppercase tracking-wider">
                     {ex.categoryLabel}
                   </span>
-                  <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
-                    <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
-                    Vídeo Explicativo Integrado
+                  <div className="p-1.5 rounded-full bg-zinc-800 text-zinc-400 group-hover:text-white group-hover:bg-[#FF6A00] transition-colors">
+                    <Play className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+
+                <h4 className="text-sm font-extrabold text-white font-['Montserrat'] group-hover:text-[#FF6A00] transition-colors">
+                  {ex.name}
+                </h4>
+
+                <p className="text-xs text-zinc-400 line-clamp-2">
+                  {ex.description}
+                </p>
+
+                <div className="pt-2 flex flex-wrap gap-2 text-[10px] text-zinc-400">
+                  <span className="bg-zinc-800 px-2 py-0.5 rounded border border-white/5">
+                    <strong>Aplicação:</strong> {ex.application}
                   </span>
                 </div>
-
-                <div>
-                  <h4 className="text-lg font-extrabold text-white font-['Montserrat']">
-                    {ex.name}
-                  </h4>
-                  <p className="text-xs text-zinc-300 leading-relaxed mt-1">
-                    {ex.description}
-                  </p>
-                </div>
-
-                {/* Embedded Video Window Ready to Play */}
-                {ex.videoUrl && (
-                  <div className="space-y-2 pt-1">
-                    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
-                      <iframe
-                        src={getEmbedUrl(ex.videoUrl, true, false)}
-                        title={`Vídeo: ${ex.name}`}
-                        className="w-full h-full border-0"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                        allowFullScreen
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedExercise(ex)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-white/10 hover:border-emerald-500/40 text-xs font-bold text-zinc-200 flex items-center justify-between transition-all"
-                >
-                  <span>Ver Aplicação, Erros Comuns e Progressão</span>
-                  <span className="text-emerald-400 text-[11px] font-extrabold uppercase">Detalhes →</span>
-                </button>
               </div>
             ))}
           </div>
@@ -459,7 +439,7 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
                   <div className="space-y-2 pt-1">
                     <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
                       <iframe
-                        src={getEmbedUrl(ex.videoUrl, true, false)}
+                        src={getEmbedUrl(ex.videoUrl, true)}
                         title={`Vídeo: ${ex.name}`}
                         className="w-full h-full border-0"
                         referrerPolicy="strict-origin-when-cross-origin"
@@ -491,46 +471,37 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-6">
+          <div className="grid grid-cols-1 gap-4">
             {SECRET_EXERCISES.map((ex) => (
               <div
                 key={ex.id}
-                className="p-5 sm:p-6 rounded-3xl bg-zinc-900 border border-[#FF6A00]/30 space-y-4 shadow-xl shadow-[#FF6A00]/5"
+                className="p-5 rounded-3xl bg-zinc-900 border border-white/10 space-y-3 hover:border-[#FF6A00]/40 transition-all"
               >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-[#FF6A00]/20 text-[#FF6A00] border border-[#FF6A00]/30 tracking-wider">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-[#FF6A00] bg-[#FF6A00]/15 px-2.5 py-0.5 rounded-full border border-[#FF6A00]/30">
                     PROTEÇÃO ATIVA
                   </span>
-                  <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
-                    <Play className="w-3.5 h-3.5 text-[#FF6A00] fill-[#FF6A00]" />
-                    Vídeo Explicativo Integrado
-                  </span>
+                  <button
+                    onClick={() => setActiveVideo({
+                      title: ex.name,
+                      description: ex.description,
+                      url: ex.videoUrl,
+                      loop: true
+                    })}
+                    className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-[#FF6A00] flex items-center gap-1.5 font-bold"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Ver Demonstração</span>
+                  </button>
                 </div>
 
-                <div>
-                  <h4 className="text-lg font-extrabold text-white font-['Montserrat']">
-                    {ex.name}
-                  </h4>
-                  <p className="text-xs text-zinc-300 leading-relaxed mt-1">
-                    {ex.description}
-                  </p>
-                </div>
+                <h4 className="text-base font-extrabold text-white font-['Montserrat']">
+                  {ex.name}
+                </h4>
 
-                {/* Embedded Video Window Ready to Play */}
-                {ex.videoUrl && (
-                  <div className="space-y-2 pt-1">
-                    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
-                      <iframe
-                        src={getEmbedUrl(ex.videoUrl, true, false)}
-                        title={`Vídeo: ${ex.name}`}
-                        className="w-full h-full border-0"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                        allowFullScreen
-                      />
-                    </div>
-                  </div>
-                )}
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  {ex.description}
+                </p>
 
                 <div className="p-3 rounded-2xl bg-zinc-950 border border-white/5 text-xs text-zinc-400">
                   <strong className="text-white font-bold block mb-1">Como Aplicar no Treino:</strong>
