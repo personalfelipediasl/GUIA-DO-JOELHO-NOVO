@@ -1,13 +1,134 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
-  ArrowLeft, Play, ShieldAlert, Sparkles, CheckCircle2, 
-  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, ExternalLink, Smartphone, Activity
+  ArrowLeft, Play, Pause, ShieldAlert, Sparkles, CheckCircle2, 
+  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity
 } from 'lucide-react';
 import { CardItem, Exercise, ViewMode } from '../types';
 import { EXERCISES_DATABASE, FORBIDDEN_EXERCISES, SECRET_EXERCISES, FAQ_ITEMS } from '../data/appData';
-import { VideoPlayerModal, getEmbedUrl } from './VideoPlayerModal';
+import { VideoPlayerModal, getEmbedUrl, isDirectVideoUrl, MinimalDirectVideoPlayer } from './VideoPlayerModal';
 import { AssistantDecisionTree } from './AssistantDecisionTree';
 import { ChecklistTool } from './ChecklistTool';
+
+const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string }> = ({ videoUrl, title }) => {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const isDirectVideo = isDirectVideoUrl(videoUrl);
+  const embedSrc = getEmbedUrl(videoUrl, true, false);
+  const isCanvaEmbed = embedSrc.includes('canva.com');
+
+  useEffect(() => {
+    if (isDirectVideo || isCanvaEmbed) return;
+    const handleMessage = (event: MessageEvent) => {
+      const iframeWindow = iframeRef.current?.contentWindow;
+      if (!iframeWindow || event.source !== iframeWindow) return;
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (!data) return;
+
+        const ytState =
+          data.event === 'onStateChange'
+            ? data.info
+            : data.event === 'infoDelivery'
+            ? data.info?.playerState
+            : undefined;
+
+        if (ytState === 1 || data.event === 'play') {
+          setIsPlaying(true);
+        } else if (ytState === 2 || data.event === 'pause') {
+          setIsPlaying(false);
+        }
+
+        const isYtEnded = ytState === 0;
+        const isVimeoEnded = data.event === 'ended' || data.event === 'finish';
+
+        if (isYtEnded) {
+          iframeWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [0, true] }), '*');
+          iframeWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+          setIsPlaying(true);
+        } else if (isVimeoEnded) {
+          iframeWindow.postMessage(JSON.stringify({ method: 'play' }), '*');
+          setIsPlaying(true);
+        }
+      } catch {
+        // Ignore non-JSON postMessage events
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [embedSrc, isDirectVideo, isCanvaEmbed]);
+
+  if (isDirectVideo) {
+    return (
+      <div className="space-y-2 pt-1">
+        <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={true} autoplay={false} />
+      </div>
+    );
+  }
+
+  const handleIframeLoad = () => {
+    const iframeWindow = iframeRef.current?.contentWindow;
+    if (!iframeWindow || isCanvaEmbed) return;
+    iframeWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
+    iframeWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'ended' }), '*');
+    iframeWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'play' }), '*');
+    iframeWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'pause' }), '*');
+  };
+
+  const togglePlayPause = () => {
+    const iframeWindow = iframeRef.current?.contentWindow;
+    if (!iframeWindow) return;
+    if (isPlaying) {
+      iframeWindow.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), '*');
+      iframeWindow.postMessage(JSON.stringify({ method: 'pause' }), '*');
+      setIsPlaying(false);
+    } else {
+      iframeWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+      iframeWindow.postMessage(JSON.stringify({ method: 'play' }), '*');
+      setIsPlaying(true);
+    }
+  };
+
+  return (
+    <div className="space-y-2 pt-1">
+      <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
+        <iframe
+          ref={iframeRef}
+          onLoad={handleIframeLoad}
+          src={embedSrc}
+          title={title}
+          className="w-full h-full border-0"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        />
+      </div>
+
+      {!isCanvaEmbed && (
+        <button
+          type="button"
+          onClick={togglePlayPause}
+          className={`w-full py-2.5 px-4 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 transition-all border ${
+            isPlaying
+              ? 'bg-zinc-800 hover:bg-zinc-700 text-white border-white/15'
+              : 'bg-[#FF6A00] hover:bg-[#FF5500] text-white border-[#FF6A00]/40 shadow-md shadow-[#FF6A00]/20'
+          }`}
+        >
+          {isPlaying ? (
+            <>
+              <Pause className="w-4 h-4 fill-white" />
+              <span>Pausar Vídeo</span>
+            </>
+          ) : (
+            <>
+              <Play className="w-4 h-4 fill-white" />
+              <span>Reproduzir Vídeo (Play)</span>
+            </>
+          )}
+        </button>
+      )}
+    </div>
+  );
+};
 
 interface CardDetailViewProps {
   card: CardItem;
@@ -358,36 +479,63 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
             />
           </div>
 
+          {/* Attention Highlight Card above First Video */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#FF6A00]/25 via-[#FF6A00]/15 to-orange-950/30 border-2 border-[#FF6A00]/70 shadow-lg shadow-[#FF6A00]/15 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-[#FF6A00] shrink-0" />
+              <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-[#FF6A00] font-['Montserrat']">
+                Atenção! Observe os padrões de movimento:
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="px-3 py-2 rounded-xl bg-black/40 border border-[#FF6A00]/40 text-white font-semibold">
+                <span className="text-[#FF6A00] font-extrabold uppercase">COM DOR:</span> Amplitude reduzida
+              </div>
+              <div className="px-3 py-2 rounded-xl bg-black/40 border border-[#FF6A00]/40 text-white font-semibold">
+                <span className="text-[#FF6A00] font-extrabold uppercase">SEM DOR:</span> Maior amplitude!
+              </div>
+            </div>
+          </div>
+
           {/* Exercise Cards Grid */}
-          <div className="grid grid-cols-1 gap-3.5">
+          <div className="grid grid-cols-1 gap-6">
             {filteredExercises.map((ex) => (
               <div
                 key={ex.id}
-                onClick={() => setSelectedExercise(ex)}
-                className="p-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 hover:border-[#FF6A00]/50 transition-all cursor-pointer space-y-2 group"
+                className="p-5 sm:p-6 rounded-3xl bg-zinc-900 border border-emerald-500/30 space-y-4 shadow-xl shadow-emerald-950/20"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-[#FF6A00] uppercase tracking-wider">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 tracking-wider">
                     {ex.categoryLabel}
                   </span>
-                  <div className="p-1.5 rounded-full bg-zinc-800 text-zinc-400 group-hover:text-white group-hover:bg-[#FF6A00] transition-colors">
-                    <Play className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                <h4 className="text-sm font-extrabold text-white font-['Montserrat'] group-hover:text-[#FF6A00] transition-colors">
-                  {ex.name}
-                </h4>
-
-                <p className="text-xs text-zinc-400 line-clamp-2">
-                  {ex.description}
-                </p>
-
-                <div className="pt-2 flex flex-wrap gap-2 text-[10px] text-zinc-400">
-                  <span className="bg-zinc-800 px-2 py-0.5 rounded border border-white/5">
-                    <strong>Aplicação:</strong> {ex.application}
+                  <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
+                    <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+                    Vídeo Explicativo Integrado
                   </span>
                 </div>
+
+                <div>
+                  <h4 className="text-lg font-extrabold text-white font-['Montserrat']">
+                    {ex.name}
+                  </h4>
+                  <p className="text-xs text-zinc-300 leading-relaxed mt-1">
+                    {ex.description}
+                  </p>
+                </div>
+
+                {/* Embedded Video Window Ready to Play */}
+                {ex.videoUrl && (
+                  <ExerciseVideoEmbed videoUrl={ex.videoUrl} title={`Vídeo: ${ex.name}`} />
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedExercise(ex)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-white/10 hover:border-emerald-500/40 text-xs font-bold text-zinc-200 flex items-center justify-between transition-all"
+                >
+                  <span>Ver Aplicação, Erros Comuns e Progressão</span>
+                  <span className="text-emerald-400 text-[11px] font-extrabold uppercase">Detalhes →</span>
+                </button>
               </div>
             ))}
           </div>
@@ -436,18 +584,7 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
 
                 {/* Embedded Video Window Ready to Play */}
                 {ex.videoUrl && (
-                  <div className="space-y-2 pt-1">
-                    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg">
-                      <iframe
-                        src={getEmbedUrl(ex.videoUrl, true)}
-                        title={`Vídeo: ${ex.name}`}
-                        className="w-full h-full border-0"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                        allowFullScreen
-                      />
-                    </div>
-                  </div>
+                  <ExerciseVideoEmbed videoUrl={ex.videoUrl} title={`Vídeo: ${ex.name}`} />
                 )}
 
               </div>
@@ -471,37 +608,35 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 gap-6">
             {SECRET_EXERCISES.map((ex) => (
               <div
                 key={ex.id}
-                className="p-5 rounded-3xl bg-zinc-900 border border-white/10 space-y-3 hover:border-[#FF6A00]/40 transition-all"
+                className="p-5 sm:p-6 rounded-3xl bg-zinc-900 border border-[#FF6A00]/30 space-y-4 shadow-xl shadow-[#FF6A00]/5"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-[#FF6A00] bg-[#FF6A00]/15 px-2.5 py-0.5 rounded-full border border-[#FF6A00]/30">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-[#FF6A00]/20 text-[#FF6A00] border border-[#FF6A00]/30 tracking-wider">
                     PROTEÇÃO ATIVA
                   </span>
-                  <button
-                    onClick={() => setActiveVideo({
-                      title: ex.name,
-                      description: ex.description,
-                      url: ex.videoUrl,
-                      loop: true
-                    })}
-                    className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-[#FF6A00] flex items-center gap-1.5 font-bold"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    <span>Ver Demonstração</span>
-                  </button>
+                  <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
+                    <Play className="w-3.5 h-3.5 text-[#FF6A00] fill-[#FF6A00]" />
+                    Vídeo Explicativo Integrado
+                  </span>
                 </div>
 
-                <h4 className="text-base font-extrabold text-white font-['Montserrat']">
-                  {ex.name}
-                </h4>
+                <div>
+                  <h4 className="text-lg font-extrabold text-white font-['Montserrat']">
+                    {ex.name}
+                  </h4>
+                  <p className="text-xs text-zinc-300 leading-relaxed mt-1">
+                    {ex.description}
+                  </p>
+                </div>
 
-                <p className="text-xs text-zinc-300 leading-relaxed">
-                  {ex.description}
-                </p>
+                {/* Embedded Video Window Ready to Play */}
+                {ex.videoUrl && (
+                  <ExerciseVideoEmbed videoUrl={ex.videoUrl} title={`Vídeo: ${ex.name}`} />
+                )}
 
                 <div className="p-3 rounded-2xl bg-zinc-950 border border-white/5 text-xs text-zinc-400">
                   <strong className="text-white font-bold block mb-1">Como Aplicar no Treino:</strong>
@@ -706,20 +841,11 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
             </div>
 
             <button
-              onClick={() => {
-                const exName = selectedExercise.name;
-                setSelectedExercise(null);
-                setActiveVideo({
-                  title: exName,
-                  description: "Execução com foco no alinhamento do joelho.",
-                  url: selectedExercise.videoUrl,
-                  loop: true
-                });
-              }}
-              className="w-full py-3 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2"
+              type="button"
+              onClick={() => setSelectedExercise(null)}
+              className="w-full py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
             >
-              <Play className="w-4 h-4" />
-              <span>Ver Demonstração em Vídeo</span>
+              <span>Fechar Detalhes</span>
             </button>
           </div>
         </div>

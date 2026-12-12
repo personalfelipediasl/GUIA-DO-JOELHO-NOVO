@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, CheckCircle, Play, Compass, ArrowRight, ExternalLink } from 'lucide-react';
+import { X, CheckCircle, Play, Pause, Compass, ArrowRight } from 'lucide-react';
 
 interface VideoPlayerModalProps {
   title: string;
@@ -11,7 +11,13 @@ interface VideoPlayerModalProps {
   onNextVideo?: () => void;
 }
 
-export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
+export const isDirectVideoUrl = (rawUrl?: string): boolean => {
+  if (!rawUrl) return false;
+  const cleanUrl = rawUrl.trim().split('?')[0].toLowerCase();
+  return /\.(mp4|webm|mov|m4v|ogg)$/.test(cleanUrl);
+};
+
+export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: boolean = true): string => {
   if (!rawUrl) return '';
   let url = rawUrl.trim();
 
@@ -28,11 +34,25 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
     '001w9q1auepijmi': 'https://www.canva.com/design/DAHX5_jrOF4/w-dUc3WGt_4lF56gcAuu4A/view?embed',
     'tk0v7d1syuntv7c': 'https://www.canva.com/design/DAHX5xcmX2k/YpxCkezFoZlCv866T2nLKQ/view?embed',
     'i8q4t3pe0mjn1pe': 'https://www.canva.com/design/DAHc-q8y1s8/4TSr0e7WmI0OSLt_01L3mA/watch?embed',
+    'iez8gbfjbs6w4ev': 'https://www.canva.com/design/DAHcqkkIYSU/_fIgCfmbdCkcVnVGaElB7A/watch?embed',
+    'r72ygpc28jt51vx': 'https://www.canva.com/design/DAHc-xuBm80/hPsWcoIg7i0kxy1LwA5oxg/view?embed',
+    'a63xkk3301o0anp': 'https://www.canva.com/design/DAHc-6urpFw/WsAxyktMmVtAJMMn6CkEcA/view?embed',
+    '7tnvjghqyb05f92': 'https://www.canva.com/design/DAHc-xtylGE/tSzOXFApjymcrKA5MgCuhA/view?embed',
+    'yl70h87kcm2okf8': 'https://www.canva.com/design/DAHc-6CHA3o/g6fgpYZZHoncUlXjXBmqZQ/view?embed',
+    'zuqtfn7rtq4vo4p': 'https://www.canva.com/design/DAHc-3bhCys/mXO3kE-EgEVn2q3t0OLUlA/view?embed',
+    'et0gzvv3vasb7oh': 'https://www.canva.com/design/DAHc--0t99Y/BfCaPDmVN8WBpvAxTnKTmQ/view?embed',
+    'qhssi91ms10x38l': 'https://www.canva.com/design/DAHc--IO0FQ/NyFI0TZJ3BO96Q49839AEg/view?embed',
+    'nxklxuj3zym10ts': 'https://www.canva.com/design/DAHc-6GbbY8/xOSTy9eVhC8Zps_6y28Tmg/view?embed',
+    's15965dho6l9w5g': 'https://www.canva.com/design/DAHc-02-8xc/ZTY7mQkuFDBdi2Jl8xnPgQ/view?embed',
+    'f45nmxt12ny74ch': 'https://www.canva.com/design/DAHc-4jkJUY/nKuT5DjKINggopdSimO5kg/view?embed',
+    'rxl5wkc4o9tvm60': 'https://www.canva.com/design/DAHc-xB5GOA/NtRkyJk3jdxurfA391UZGQ/view?embed',
   };
+
+  const canvaFlags = `${autoplay ? '&autoplay=1' : ''}${loop ? '&loop=1' : ''}`;
 
   for (const [slug, embedUrl] of Object.entries(canvaShortMap)) {
     if (url.includes(slug)) {
-      return loop ? `${embedUrl}&autoplay=1&loop=1` : embedUrl;
+      return `${embedUrl}${canvaFlags}`;
     }
   }
 
@@ -43,20 +63,20 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
       const baseCanvaUrl = url.includes('/watch')
         ? `https://www.canva.com/design/${canvaDesignMatch[1]}/${canvaDesignMatch[2]}/watch?embed`
         : `https://www.canva.com/design/${canvaDesignMatch[1]}/${canvaDesignMatch[2]}/view?embed`;
-      return loop ? `${baseCanvaUrl}&autoplay=1&loop=1` : baseCanvaUrl;
+      return `${baseCanvaUrl}${canvaFlags}`;
     }
     let resolvedCanva = url;
     if (!resolvedCanva.includes('embed')) {
       resolvedCanva = resolvedCanva.includes('?') ? `${resolvedCanva}&embed` : `${resolvedCanva}?embed`;
     }
-    return loop ? `${resolvedCanva}&autoplay=1&loop=1` : resolvedCanva;
+    return `${resolvedCanva}${canvaFlags}`;
   }
 
   // Already Vimeo player embed URL (e.g. player.vimeo.com/video/1227501790?h=93fa255171)
   if (url.includes('player.vimeo.com/video/')) {
     const [baseUrl, queryString] = url.split('?');
     const searchParams = new URLSearchParams(queryString || '');
-    if (!searchParams.has('autoplay')) searchParams.set('autoplay', '1');
+    searchParams.set('autoplay', autoplay ? '1' : '0');
     if (!searchParams.has('autopause')) searchParams.set('autopause', '0');
     if (!searchParams.has('playsinline')) searchParams.set('playsinline', '1');
     if (!searchParams.has('title')) searchParams.set('title', '0');
@@ -76,7 +96,7 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
   const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?([0-9]+)(?:\?h=([a-zA-Z0-9_-]+))?/);
   if (vimeoMatch && vimeoMatch[1]) {
     const params = new URLSearchParams({
-      autoplay: '1',
+      autoplay: autoplay ? '1' : '0',
       autopause: '0',
       playsinline: '1',
       title: '0',
@@ -112,7 +132,7 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
 
   if (videoId) {
     const params = new URLSearchParams({
-      autoplay: '1',
+      autoplay: autoplay ? '1' : '0',
       mute: '0',
       playsinline: '1',
       rel: '0',
@@ -121,7 +141,7 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
       showinfo: '0',
       iv_load_policy: '3',
       enablejsapi: '1',
-      fs: '1'
+      fs: loop ? '0' : '1'
     });
     if (loop) {
       params.set('loop', '1');
@@ -131,10 +151,101 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false): string => {
   }
 
   const loopQuery = loop ? '&loop=1' : '';
+  const autoplayQuery = `autoplay=${autoplay ? '1' : '0'}`;
   if (url.includes('?')) {
-    return `${url}&autoplay=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
+    return `${url}&${autoplayQuery}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
   }
-  return `${url}?autoplay=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
+  return `${url}?${autoplayQuery}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
+};
+
+export const MinimalDirectVideoPlayer: React.FC<{
+  src: string;
+  title: string;
+  loop?: boolean;
+  autoplay?: boolean;
+}> = ({ src, title, loop = true, autoplay = false }) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [isPlaying, setIsPlaying] = useState(autoplay);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const video = videoRef.current;
+    const nextTime = Number(e.target.value);
+    setCurrentTime(nextTime);
+    if (video) {
+      video.currentTime = nextTime;
+    }
+  };
+
+  const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
+  return (
+    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg group select-none">
+      <video
+        ref={videoRef}
+        src={src}
+        title={title}
+        loop={loop}
+        autoPlay={autoplay}
+        playsInline
+        onClick={togglePlay}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onTimeUpdate={() => setCurrentTime(videoRef.current?.currentTime || 0)}
+        onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
+        className="w-full h-full object-contain cursor-pointer"
+      />
+
+      {/* Center Play/Pause overlay when paused */}
+      {!isPlaying && (
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label="Reproduzir vídeo"
+          className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-black/70 hover:bg-[#FF6A00] text-white flex items-center justify-center transition-colors shadow-xl"
+        >
+          <Play className="w-6 h-6 fill-white ml-0.5" />
+        </button>
+      )}
+
+      {/* Minimal Bottom Bar: ONLY Play/Pause and Chronological Timeline */}
+      <div className="absolute inset-x-0 bottom-0 px-3 py-2.5 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex items-center gap-3">
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? 'Pausar vídeo' : 'Reproduzir vídeo'}
+          className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors shrink-0"
+        >
+          {isPlaying ? <Pause className="w-4 h-4 fill-white" /> : <Play className="w-4 h-4 fill-white" />}
+        </button>
+
+        <input
+          type="range"
+          min={0}
+          max={duration || 100}
+          step={0.1}
+          value={currentTime}
+          onChange={handleSeek}
+          aria-label="Barra cronológica do vídeo"
+          style={{
+            background: `linear-gradient(to right, #10b981 ${progressPercent}%, rgba(255,255,255,0.25) ${progressPercent}%)`,
+          }}
+          className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-emerald-400"
+        />
+      </div>
+    </div>
+  );
 };
 
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
@@ -148,6 +259,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 }) => {
   const [isWatched, setIsWatched] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const isDirectVideo = isDirectVideoUrl(videoUrl);
   const formattedUrl = getEmbedUrl(videoUrl, loop);
 
   useEffect(() => {
@@ -241,7 +353,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         {/* Video Player Container */}
         <div className="relative w-full aspect-video bg-black shrink-0 overflow-hidden">
-          {formattedUrl ? (
+          {isDirectVideo && videoUrl ? (
+            <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={loop} autoplay={true} />
+          ) : formattedUrl ? (
             <iframe
               ref={iframeRef}
               src={formattedUrl}
