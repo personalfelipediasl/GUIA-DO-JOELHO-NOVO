@@ -21,6 +21,19 @@ export function isStandaloneMode(): boolean {
   );
 }
 
+export function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)
+  );
+}
+
+export function isIosStandaloneWebApp(): boolean {
+  return isIosDevice() && isStandaloneMode();
+}
+
 export function useOnlineStatus(): boolean {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true

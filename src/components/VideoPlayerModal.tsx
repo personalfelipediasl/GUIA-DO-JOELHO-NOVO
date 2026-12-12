@@ -4,7 +4,7 @@ import {
   acquireOfflineVideo,
   releaseOfflineVideo,
 } from '../utils/offlineStorage';
-import { useOnlineStatus } from '../hooks/usePWAInstall';
+import { isIosStandaloneWebApp, useOnlineStatus } from '../hooks/usePWAInstall';
 
 interface VideoPlayerModalProps {
   title: string;
@@ -345,7 +345,8 @@ export const resolveCanvaMedia = async (
   return null;
 };
 
-const ACTIVE_VIDEO_EVENT = 'joelho:video-activate';
+export const ACTIVE_VIDEO_EVENT = 'joelho:video-activate';
+export const IOS_ACTIVE_CARD_EVENT = 'joelho:ios-active-card';
 
 export const VideoLoadErrorFallback: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
   <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-3 p-5 text-center">
@@ -368,6 +369,8 @@ export const MinimalDirectVideoPlayer: React.FC<{
   poster?: string;
   title: string;
   loop?: boolean;
+  preloadMode?: 'metadata' | 'auto';
+  autoPlayOnMount?: boolean;
   onPlayingChange?: (playing: boolean) => void;
   onResumeCheck?: () => void;
   onError?: () => void;
@@ -377,6 +380,8 @@ export const MinimalDirectVideoPlayer: React.FC<{
   poster,
   title,
   loop = true,
+  preloadMode = 'metadata',
+  autoPlayOnMount = false,
   onPlayingChange,
   onResumeCheck,
   onError,
@@ -412,13 +417,16 @@ export const MinimalDirectVideoPlayer: React.FC<{
 
   const armStallWatchdog = useCallback(() => {
     clearStallTimer();
+    const startTime = videoRef.current?.currentTime || 0;
     stallTimerRef.current = window.setTimeout(() => {
       const v = videoRef.current;
       if (!v || v.paused || v.ended) return;
+      const madeProgress = Math.abs((v.currentTime || 0) - startTime) > 0.1;
+      if (madeProgress) return;
       if (v.readyState < 3 && typeof navigator !== 'undefined' && navigator.onLine) {
         triggerLoadError();
       }
-    }, 10000);
+    }, 15000);
   }, [clearStallTimer, triggerLoadError]);
 
   const releaseDecoderElement = useCallback(() => {
@@ -452,8 +460,11 @@ export const MinimalDirectVideoPlayer: React.FC<{
     if (video) {
       video.setAttribute('playsinline', 'true');
       video.setAttribute('webkit-playsinline', 'true');
+      if (autoPlayOnMount) {
+        video.play().catch(() => {});
+      }
     }
-  }, [src, decoderEpoch, clearStallTimer]);
+  }, [src, decoderEpoch, clearStallTimer, autoPlayOnMount]);
 
   // Pause other active players when another video starts playing
   useEffect(() => {
@@ -551,12 +562,12 @@ export const MinimalDirectVideoPlayer: React.FC<{
         key={`${src}-${decoderEpoch}`}
         ref={videoRef}
         src={src}
-        poster={poster || undefined}
+        poster={isIosStandaloneWebApp() ? undefined : poster || undefined}
         title={title}
         loop={loop}
         controls
         playsInline
-        preload="metadata"
+        preload={preloadMode}
         controlsList="nodownload"
         onLoadedMetadata={() => {
           const v = videoRef.current;
@@ -807,7 +818,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         {/* Video Player Container */}
         <div className="relative w-full aspect-video bg-black shrink-0 overflow-hidden">
           {isDirectVideo && videoUrl ? (
-            <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={loop} />
+            <MinimalDirectVideoPlayer
+              src={videoUrl}
+              title={title}
+              loop={loop}
+              preloadMode={isIosStandaloneWebApp() ? 'auto' : 'metadata'}
+            />
           ) : isCanva && !canvaResolveDone ? (
             <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-950 text-zinc-400 gap-2">
               <div className="w-9 h-9 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
@@ -819,6 +835,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               poster={resolvedCanva.posterUrl}
               title={title}
               loop={loop}
+              preloadMode={isIosStandaloneWebApp() ? 'auto' : 'metadata'}
               onResumeCheck={handleResumeCheck}
               onError={handleCanvaPlaybackError}
               onRetry={handleManualRetry}

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
+import { flushSync } from 'react-dom';
 import { 
   ArrowLeft, Play, ShieldAlert, Sparkles, CheckCircle2, 
   HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity
@@ -23,18 +24,21 @@ import {
   isCanvaSignedUrlExpired,
   MinimalDirectVideoPlayer,
   VideoLoadErrorFallback,
+  IOS_ACTIVE_CARD_EVENT,
   ResolvedCanvaMedia,
 } from './VideoPlayerModal';
 import { AssistantDecisionTree } from './AssistantDecisionTree';
 import { ChecklistTool } from './ChecklistTool';
 import { releaseOfflineVideo } from '../utils/offlineStorage';
-import { useOnlineStatus } from '../hooks/usePWAInstall';
+import { isIosStandaloneWebApp, useOnlineStatus } from '../hooks/usePWAInstall';
 
 const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boolean }> = ({
   videoUrl,
   title,
   loop = true,
 }) => {
+  const embedInstanceId = useId();
+  const isIosStandalone = isIosStandaloneWebApp();
   const isOnline = useOnlineStatus();
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -42,6 +46,8 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
   const [hasEnteredViewport, setHasEnteredViewport] = useState(false);
   const [isNearViewport, setIsNearViewport] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isIosActivated, setIsIosActivated] = useState(false);
+  const [posterImgFailed, setPosterImgFailed] = useState(false);
   const [resolveNonce, setResolveNonce] = useState(0);
   const isDirectVideo = isDirectVideoUrl(videoUrl);
   const embedSrc = getEmbedUrl(videoUrl, loop, false);
@@ -56,7 +62,24 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
   useEffect(() => {
     retryCountRef.current = 0;
     setIsPlaying(false);
+    setIsIosActivated(false);
+    setPosterImgFailed(false);
   }, [embedSrc]);
+
+  useEffect(() => {
+    if (!isIosStandalone) return;
+    const handleActiveCardChange = (event: Event) => {
+      const customEvent = event as CustomEvent<string>;
+      if (customEvent.detail !== embedInstanceId) {
+        setIsIosActivated(false);
+        setIsPlaying(false);
+      }
+    };
+    window.addEventListener(IOS_ACTIVE_CARD_EVENT, handleActiveCardChange);
+    return () => {
+      window.removeEventListener(IOS_ACTIVE_CARD_EVENT, handleActiveCardChange);
+    };
+  }, [isIosStandalone, embedInstanceId]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -212,7 +235,43 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
     iframeWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'ended' }), '*');
   };
 
-  const shouldMountPlayer = isNearViewport || isPlaying;
+  const shouldMountPlayer = isIosStandalone
+    ? isIosActivated && (isNearViewport || isPlaying)
+    : isNearViewport || isPlaying;
+
+  const activateIosVideo = () => {
+    window.dispatchEvent(new CustomEvent(IOS_ACTIVE_CARD_EVENT, { detail: embedInstanceId }));
+    flushSync(() => {
+      setIsNearViewport(true);
+      setIsIosActivated(true);
+    });
+  };
+
+  const renderIosTapCover = (posterUrl?: string) => (
+    <button
+      type="button"
+      onClick={activateIosVideo}
+      aria-label={`Reproduzir vídeo: ${title}`}
+      className="group relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-2.5 cursor-pointer text-center"
+    >
+      {posterUrl && !posterImgFailed && (
+        <img
+          src={posterUrl}
+          alt={title}
+          loading="lazy"
+          decoding="async"
+          onError={() => setPosterImgFailed(true)}
+          className="absolute inset-0 w-full h-full object-contain opacity-65"
+        />
+      )}
+      <div className="relative z-10 w-14 h-14 rounded-full bg-[#FF6A00] group-hover:bg-[#FF5500] text-white flex items-center justify-center shadow-xl shadow-[#FF6A00]/30 transition-transform group-active:scale-95">
+        <Play className="w-6 h-6 fill-white ml-0.5" />
+      </div>
+      <span className="relative z-10 text-[11px] font-bold uppercase tracking-wider text-zinc-200 bg-black/60 px-3 py-1 rounded-full border border-white/10">
+        Toque para assistir
+      </span>
+    </button>
+  );
 
   return (
     <div ref={containerRef} className="space-y-2 pt-1">
@@ -227,8 +286,12 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
             src={videoUrl}
             title={title}
             loop={loop}
+            preloadMode={isIosStandalone ? 'auto' : 'metadata'}
+            autoPlayOnMount={isIosStandalone}
             onPlayingChange={setIsPlaying}
           />
+        ) : isIosStandalone ? (
+          renderIosTapCover()
         ) : (
           <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10" />
         )
@@ -239,19 +302,24 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
             poster={resolvedCanva.posterUrl}
             title={title}
             loop={loop}
+            preloadMode={isIosStandalone ? 'auto' : 'metadata'}
+            autoPlayOnMount={isIosStandalone}
             onPlayingChange={setIsPlaying}
             onResumeCheck={handleResumeCheck}
             onError={handleCanvaPlaybackError}
             onRetry={handleManualRetry}
           />
+        ) : isIosStandalone ? (
+          renderIosTapCover(resolvedCanva.posterUrl)
         ) : (
           <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10">
-            {resolvedCanva.posterUrl && (
+            {resolvedCanva.posterUrl && !posterImgFailed && (
               <img
                 src={resolvedCanva.posterUrl}
                 alt={title}
                 loading="lazy"
                 decoding="async"
+                onError={() => setPosterImgFailed(true)}
                 className="w-full h-full object-contain"
               />
             )}
@@ -569,12 +637,15 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
 
             <button
               id="btn-padroes-master-video"
-              onClick={() => setActiveVideo({
-                title: "Aula Mestre (Padrões de movimento)",
-                description: "Compreenda como o alinhamento e a sinergia entre quadril, joelho e tornozelo distribuem as forças articulares com máxima eficiência e zero dor.",
-                url: MASTER_LESSON_VIDEO_URL,
-                loop: false
-              })}
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent(IOS_ACTIVE_CARD_EVENT, { detail: 'modal' }));
+                setActiveVideo({
+                  title: "Aula Mestre (Padrões de movimento)",
+                  description: "Compreenda como o alinhamento e a sinergia entre quadril, joelho e tornozelo distribuem as forças articulares com máxima eficiência e zero dor.",
+                  url: MASTER_LESSON_VIDEO_URL,
+                  loop: false
+                });
+              }}
               className="w-full py-3 px-4 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white font-extrabold text-xs tracking-wider shadow-md shadow-[#FF6A00]/20 flex items-center justify-center gap-2 transition-all"
             >
               <Play className="w-4 h-4 fill-white" />
