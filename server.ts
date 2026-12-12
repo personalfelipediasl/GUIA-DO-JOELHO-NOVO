@@ -44,10 +44,19 @@ async function startServer() {
             next();
             return;
           }
-          const patchedCode = result.code.replace(
-            'transport.connect(createHMRHandler(handleMessage));',
-            '/* HMR disabled */'
-          );
+          const patchedCode = result.code
+            .replace(
+              'transport.connect(createHMRHandler(handleMessage));',
+              '/* HMR disabled */'
+            )
+            .replace(
+              'throw new Error("send was called before connect");',
+              'return;'
+            )
+            .replace(
+              'throw new Error("invoke was called before connect");',
+              'return undefined;'
+            );
           res.setHeader('Content-Type', 'application/javascript');
           res.setHeader('Cache-Control', 'no-store');
           res.send(patchedCode);
