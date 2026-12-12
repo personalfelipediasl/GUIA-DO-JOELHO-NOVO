@@ -8,7 +8,7 @@ import {
   type PrecacheEntry,
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { CacheFirst, NetworkOnly } from 'workbox-strategies';
+import { CacheFirst } from 'workbox-strategies';
 
 export const OFFLINE_VIDEO_CACHE = 'joelho-novo-videos-v1';
 
@@ -62,7 +62,7 @@ async function serveOfflineVideo(request: Request): Promise<Response> {
   }
 
   let start = match[1] ? Number(match[1]) : 0;
-  const MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024;
+  const MAX_RANGE_CHUNK_BYTES = 1024 * 1024;
   let end = match[2]
     ? Number(match[2])
     : Math.min(start + MAX_RANGE_CHUNK_BYTES - 1, total - 1);
@@ -83,14 +83,15 @@ async function serveOfflineVideo(request: Request): Promise<Response> {
   }
 
   const chunk = fullBlob.slice(start, end + 1, 'video/mp4');
-  return new Response(chunk, {
+  const chunkBuffer = await chunk.arrayBuffer();
+  return new Response(chunkBuffer, {
     status: 206,
     statusText: 'Partial Content',
     headers: {
       'Content-Type': 'video/mp4',
       'Accept-Ranges': 'bytes',
       'Content-Range': `bytes ${start}-${end}/${total}`,
-      'Content-Length': String(chunk.size),
+      'Content-Length': String(chunkBuffer.byteLength),
       'Cache-Control': 'public, max-age=31536000',
     },
   });
@@ -118,10 +119,7 @@ registerRoute(
   ({ request }) => serveOfflinePoster(request)
 );
 
-registerRoute(
-  ({ url }) => url.pathname.startsWith('/api/'),
-  new NetworkOnly()
-);
+// Let /api/* requests go directly to the network without Service Worker interception (prevents iOS cold-start SW stalls)
 
 // Cache Google Fonts stylesheets & font files for full offline typography
 registerRoute(

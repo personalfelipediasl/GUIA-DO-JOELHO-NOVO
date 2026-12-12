@@ -157,7 +157,7 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Afaste os pés na largura dos ombros com leve rotação externa (15° a 30°). Empurre o chão por igual com os pés e mantenha o tronco firme.',
     protectedProgression: 'Mantenha amplitude confortável e controle na descida. Só aumente a profundidade ou carga se o joelho permanecer sem dor nas 24h seguintes.',
-    videoUrl: 'https://www.canva.com/design/DAHdV5iwaQs/ywWmNu4rR3MwbMqSS4d15Q/view?embed'
+    videoUrl: 'https://youtu.be/eYVqm5HJjKQ?is=b-mH1nggGYTTRDGB'
   },
   {
     id: 'smith',

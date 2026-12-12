@@ -22,12 +22,14 @@ export default function App() {
   const { isInstalled: isPwaInstalled } = usePWAInstall();
 
   const resetToFreshStart = useCallback(() => {
-    // Pause and unload any live media decoders cleanly
+    // Pause and unload any live media decoders cleanly while in foreground
     document.querySelectorAll('video').forEach((videoEl) => {
       try {
         videoEl.pause();
         videoEl.removeAttribute('src');
-        videoEl.load();
+        if (!document.hidden) {
+          videoEl.load();
+        }
       } catch {
         // Ignore cleanup errors
       }
@@ -45,6 +47,7 @@ export default function App() {
   useEffect(() => {
     // Ensure reopening always starts from the welcome screen like the very first launch
     localStorage.removeItem('joelho_novo_has_started');
+    let pendingFreshReset = false;
 
     const isFullscreenActive = () => {
       const doc = document as Document & { webkitFullscreenElement?: Element | null };
@@ -54,22 +57,48 @@ export default function App() {
       );
     };
 
+    const pauseVideosOnLeave = () => {
+      if (isFullscreenActive()) return;
+      pendingFreshReset = true;
+      document.querySelectorAll('video').forEach((videoEl) => {
+        try {
+          if (!videoEl.paused) {
+            videoEl.pause();
+          }
+        } catch {
+          // Ignore pause errors
+        }
+      });
+    };
+
     const handleVisibilityChange = () => {
-      if (document.hidden && !isFullscreenActive()) {
+      if (document.hidden) {
+        pauseVideosOnLeave();
+      } else if (pendingFreshReset) {
+        pendingFreshReset = false;
         resetToFreshStart();
       }
     };
 
     const handlePageHide = () => {
-      resetToFreshStart();
+      pauseVideosOnLeave();
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || pendingFreshReset) {
+        pendingFreshReset = false;
+        resetToFreshStart();
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
     };
   }, [resetToFreshStart]);
 

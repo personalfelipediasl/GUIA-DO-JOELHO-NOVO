@@ -175,7 +175,7 @@ export interface ResolvedCanvaMedia {
 
 const REMOTE_CACHE_TTL_MS = 25 * 60 * 1000;
 const SIGNED_URL_SAFETY_BUFFER_MS = 10 * 60 * 1000;
-const API_RESOLVE_TIMEOUT_MS = 5000;
+const API_RESOLVE_TIMEOUT_MS = 9000;
 const MAX_CONCURRENT_API_RESOLVES = 2;
 const remoteCanvaMediaCache = new Map<string, { data: ResolvedCanvaMedia; expiresAt: number }>();
 const clientCanvaMediaInFlight = new Map<string, Promise<ResolvedCanvaMedia | null>>();
@@ -271,32 +271,50 @@ export const resolveCanvaMedia = async (
     if (existing) return existing;
 
     const task = runWithResolveSlot(async (): Promise<ResolvedCanvaMedia | null> => {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller
-        ? setTimeout(() => controller.abort(), API_RESOLVE_TIMEOUT_MS)
-        : null;
-      try {
-        const apiUrl = `/api/canva-video?url=${encodeURIComponent(embedUrl)}${forceRefresh ? '&fresh=1' : ''}`;
-        const response = await fetch(apiUrl, controller ? { signal: controller.signal } : undefined);
-        if (response.ok) {
-          const data = (await response.json()) as Partial<ResolvedCanvaMedia>;
-          if (data && typeof data.mp4Url === 'string' && data.mp4Url) {
-            const result: ResolvedCanvaMedia = {
-              mp4Url: data.mp4Url,
-              posterUrl: typeof data.posterUrl === 'string' ? data.posterUrl : undefined,
-              isOfflineBlob: false,
-            };
-            remoteCanvaMediaCache.set(embedUrl, {
-              data: result,
-              expiresAt: Date.now() + REMOTE_CACHE_TTL_MS,
-            });
-            return result;
+      const apiUrl = `/api/canva-video?url=${encodeURIComponent(embedUrl)}${forceRefresh ? '&fresh=1' : ''}`;
+
+      const fetchCanvaApi = async (): Promise<ResolvedCanvaMedia | null> => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller
+          ? setTimeout(() => controller.abort(), API_RESOLVE_TIMEOUT_MS)
+          : null;
+        try {
+          const response = await fetch(apiUrl, {
+            cache: 'no-store',
+            ...(controller ? { signal: controller.signal } : {}),
+          });
+          if (response.ok) {
+            const data = (await response.json()) as Partial<ResolvedCanvaMedia>;
+            if (data && typeof data.mp4Url === 'string' && data.mp4Url) {
+              return {
+                mp4Url: data.mp4Url,
+                posterUrl: typeof data.posterUrl === 'string' ? data.posterUrl : undefined,
+                isOfflineBlob: false,
+              };
+            }
           }
+        } catch {
+          // Handled by caller retry / offline fallback
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
         }
-      } catch {
-        // Network error or timeout while navigator.onLine was true -> fall back to offline storage below
+        return null;
+      };
+
+      try {
+        let result = await fetchCanvaApi();
+        if (!result && (typeof navigator === 'undefined' || navigator.onLine)) {
+          await new Promise((r) => setTimeout(r, 500));
+          result = await fetchCanvaApi();
+        }
+        if (result) {
+          remoteCanvaMediaCache.set(embedUrl, {
+            data: result,
+            expiresAt: Date.now() + REMOTE_CACHE_TTL_MS,
+          });
+          return result;
+        }
       } finally {
-        if (timeoutId) clearTimeout(timeoutId);
         clientCanvaMediaInFlight.delete(inFlightKey);
       }
 
@@ -416,7 +434,9 @@ export const MinimalDirectVideoPlayer: React.FC<{
           video.pause();
         }
         video.removeAttribute('src');
-        video.load();
+        if (!document.hidden) {
+          video.load();
+        }
       } catch {
         // Ignore cleanup errors
       }
@@ -428,6 +448,11 @@ export const MinimalDirectVideoPlayer: React.FC<{
     setIsBuffering(false);
     clearStallTimer();
     suppressErrorRef.current = false;
+    const video = videoRef.current;
+    if (video) {
+      video.setAttribute('playsinline', 'true');
+      video.setAttribute('webkit-playsinline', 'true');
+    }
   }, [src, decoderEpoch, clearStallTimer]);
 
   // Pause other active players when another video starts playing
@@ -553,7 +578,17 @@ export const MinimalDirectVideoPlayer: React.FC<{
         onPlay={() => {
           window.dispatchEvent(new CustomEvent(ACTIVE_VIDEO_EVENT, { detail: instanceId }));
           onPlayingChange?.(true);
-          if ((videoRef.current?.readyState || 0) < 3) {
+          const v = videoRef.current;
+          if (!v) return;
+          if (v.error || v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+            triggerLoadError();
+            return;
+          }
+          if (v.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+            v.load();
+            v.play().catch(() => {});
+          }
+          if (v.readyState < 3) {
             setIsBuffering(true);
             armStallWatchdog();
           }

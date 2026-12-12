@@ -69,7 +69,7 @@ const ExerciseVideoEmbed: React.FC<{ videoUrl: string; title: string; loop?: boo
           setHasEnteredViewport(true);
         }
       },
-      { root: null, rootMargin: '450px 0px', threshold: 0 }
+      { root: null, rootMargin: '180px 0px', threshold: 0 }
     );
 
     observer.observe(el);

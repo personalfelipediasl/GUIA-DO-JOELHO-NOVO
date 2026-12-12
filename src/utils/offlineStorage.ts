@@ -360,35 +360,29 @@ export async function cacheCanvaVideoFromStream(
       }
     }
 
-    // Stream directly into CacheStorage without allocating multi-MB Blobs in JS heap when available
+    // Store clean MP4 Blob in CacheStorage with explicit video/mp4 + exact Content-Length (required by iOS WebKit)
     if (typeof caches !== 'undefined') {
       try {
         const contentLengthHeader = Number(mp4Response.headers.get('content-length') || 0);
-        const cache = await caches.open(OFFLINE_VIDEO_CACHE);
-        const videoHeaders = new Headers({
-          'Content-Type': 'video/mp4',
-          'Accept-Ranges': 'bytes',
-        });
-        if (contentLengthHeader > 0) {
-          videoHeaders.set('Content-Length', String(contentLengthHeader));
-        }
-
-        await cache.put(
-          getOfflineVideoCachePath(key),
-          new Response(mp4Response.body, { status: 200, headers: videoHeaders })
-        );
-
-        let storedSize = contentLengthHeader;
-        if (!storedSize) {
-          const checkResp = await cache.match(getOfflineVideoCachePath(key));
-          const len = Number(checkResp?.headers.get('content-length') || 0);
-          storedSize = len > 0 ? len : (await checkResp?.arrayBuffer())?.byteLength || 0;
-        }
+        const mp4Blob = ensureMp4MimeBlob(await mp4Response.blob());
+        const storedSize = mp4Blob.size;
 
         if (storedSize <= 0 || (contentLengthHeader > 0 && storedSize !== contentLengthHeader)) {
-          await cache.delete(getOfflineVideoCachePath(key));
           return false;
         }
+
+        const cache = await caches.open(OFFLINE_VIDEO_CACHE);
+        await cache.put(
+          getOfflineVideoCachePath(key),
+          new Response(mp4Blob, {
+            status: 200,
+            headers: {
+              'Content-Type': 'video/mp4',
+              'Accept-Ranges': 'bytes',
+              'Content-Length': String(storedSize),
+            },
+          })
+        );
 
         if (posterBlob && posterBlob.size > 0) {
           await cache.put(
@@ -417,7 +411,7 @@ export async function cacheCanvaVideoFromStream(
 
         return true;
       } catch {
-        // Fall through to Blob/IndexedDB fallback below
+        // Fall through to IndexedDB fallback below
       }
     }
 
