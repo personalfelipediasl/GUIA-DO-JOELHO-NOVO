@@ -1,5 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, CheckCircle, Play, Pause, Compass, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
+import { X, CheckCircle, Play, Compass, ArrowRight, RotateCw } from 'lucide-react';
+import {
+  acquireOfflineVideo,
+  releaseOfflineVideo,
+} from '../utils/offlineStorage';
+import { useOnlineStatus } from '../hooks/usePWAInstall';
 
 interface VideoPlayerModalProps {
   title: string;
@@ -46,13 +51,19 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
     's15965dho6l9w5g': 'https://www.canva.com/design/DAHc-02-8xc/ZTY7mQkuFDBdi2Jl8xnPgQ/view?embed',
     'f45nmxt12ny74ch': 'https://www.canva.com/design/DAHc-4jkJUY/nKuT5DjKINggopdSimO5kg/view?embed',
     'rxl5wkc4o9tvm60': 'https://www.canva.com/design/DAHc-xB5GOA/NtRkyJk3jdxurfA391UZGQ/view?embed',
+    '2mr97vk2zr6jshx': 'https://www.canva.com/design/DAHdV2Rpb5Q/z1QljjhP3sh0kP80LVogbw/view?embed',
+    'w963ojurk3cnjjt': 'https://www.canva.com/design/DAHdV7R8VIs/s7hWfWlyuHuGSUSYcheNFQ/view?embed',
+    'cajiinlv85rhrm0': 'https://www.canva.com/design/DAHdV5iwaQs/ywWmNu4rR3MwbMqSS4d15Q/view?embed',
+    'k1ohhjqcvkzmem8': 'https://www.canva.com/design/DAHdV1T5qmk/xLFY-8ywgaXVUuwiml0QsQ/view?embed',
+    '0z2nv8n1w097z55': 'https://www.canva.com/design/DAHdVwUh-Rk/q6bNliYShcvyvigiIHyNtw/view?embed',
+    'zqyy5h9fl184e9z': 'https://www.canva.com/design/DAHdWHpCrGI/qssmv3_uILgqtuQ7gIAVgw/view?embed',
+    'qmw7ibcovhpeihr': 'https://www.canva.com/design/DAHdWLGFEZs/qxjieoccly-RE7l8iOslOA/view?embed',
+    'p0zy2ig0nljmt33': 'https://www.canva.com/design/DAHdWcqJ_A4/QWumSleWgKonjXDoxlsO9Q/view?embed',
   };
-
-  const canvaFlags = `${autoplay ? '&autoplay=1' : ''}${loop ? '&loop=1' : ''}`;
 
   for (const [slug, embedUrl] of Object.entries(canvaShortMap)) {
     if (url.includes(slug)) {
-      return `${embedUrl}${canvaFlags}`;
+      return embedUrl;
     }
   }
 
@@ -60,19 +71,17 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
   if (url.includes('canva.com/design/')) {
     const canvaDesignMatch = url.match(/canva\.com\/design\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)/);
     if (canvaDesignMatch) {
-      const baseCanvaUrl = url.includes('/watch')
+      return url.includes('/watch')
         ? `https://www.canva.com/design/${canvaDesignMatch[1]}/${canvaDesignMatch[2]}/watch?embed`
         : `https://www.canva.com/design/${canvaDesignMatch[1]}/${canvaDesignMatch[2]}/view?embed`;
-      return `${baseCanvaUrl}${canvaFlags}`;
     }
-    let resolvedCanva = url;
-    if (!resolvedCanva.includes('embed')) {
-      resolvedCanva = resolvedCanva.includes('?') ? `${resolvedCanva}&embed` : `${resolvedCanva}?embed`;
+    if (!url.includes('embed')) {
+      return url.includes('?') ? `${url}&embed` : `${url}?embed`;
     }
-    return `${resolvedCanva}${canvaFlags}`;
+    return url;
   }
 
-  // Already Vimeo player embed URL (e.g. player.vimeo.com/video/1227501790?h=93fa255171)
+  // Already Vimeo player embed URL
   if (url.includes('player.vimeo.com/video/')) {
     const [baseUrl, queryString] = url.split('?');
     const searchParams = new URLSearchParams(queryString || '');
@@ -92,7 +101,7 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
     return `${baseUrl}?${searchParams.toString()}`;
   }
 
-  // Standard Vimeo URL with optional hash (e.g. vimeo.com/1227501790?h=93fa255171)
+  // Standard Vimeo URL with optional hash
   const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?([0-9]+)(?:\?h=([a-zA-Z0-9_-]+))?/);
   if (vimeoMatch && vimeoMatch[1]) {
     const params = new URLSearchParams({
@@ -141,7 +150,7 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
       showinfo: '0',
       iv_load_policy: '3',
       enablejsapi: '1',
-      fs: loop ? '0' : '1'
+      fs: '1'
     });
     if (loop) {
       params.set('loop', '1');
@@ -158,92 +167,467 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
   return `${url}?${autoplayQuery}&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3${loopQuery}`;
 };
 
+export interface ResolvedCanvaMedia {
+  mp4Url: string;
+  posterUrl?: string;
+  isOfflineBlob?: boolean;
+}
+
+const REMOTE_CACHE_TTL_MS = 25 * 60 * 1000;
+const SIGNED_URL_SAFETY_BUFFER_MS = 10 * 60 * 1000;
+const API_RESOLVE_TIMEOUT_MS = 9000;
+const MAX_CONCURRENT_API_RESOLVES = 2;
+const remoteCanvaMediaCache = new Map<string, { data: ResolvedCanvaMedia; expiresAt: number }>();
+const clientCanvaMediaInFlight = new Map<string, Promise<ResolvedCanvaMedia | null>>();
+
+let activeResolveCount = 0;
+const resolveWaitQueue: Array<() => void> = [];
+
+function runWithResolveSlot<T>(fn: () => Promise<T>, priority: boolean): Promise<T> {
+  if (priority || activeResolveCount < MAX_CONCURRENT_API_RESOLVES) {
+    activeResolveCount += 1;
+    return fn().finally(() => {
+      activeResolveCount = Math.max(0, activeResolveCount - 1);
+      const next = resolveWaitQueue.shift();
+      if (next) next();
+    });
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    resolveWaitQueue.push(() => {
+      activeResolveCount += 1;
+      fn()
+        .then(resolve, reject)
+        .finally(() => {
+          activeResolveCount = Math.max(0, activeResolveCount - 1);
+          const next = resolveWaitQueue.shift();
+          if (next) next();
+        });
+    });
+  });
+}
+
+export const isCanvaDesignUrl = (rawUrl?: string): boolean => {
+  if (!rawUrl) return false;
+  return /canva\.com\/design\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+/i.test(rawUrl);
+};
+
+export const isCanvaSignedUrlExpired = (mp4Url?: string): boolean => {
+  if (!mp4Url) return true;
+  if (mp4Url.startsWith('blob:') || mp4Url.startsWith('/_offline-video/')) return false;
+  try {
+    const parsed = new URL(mp4Url, typeof window !== 'undefined' ? window.location.origin : 'https://localhost');
+    const expParam = parsed.searchParams.get('exp');
+    if (!expParam) return false;
+    const expSeconds = Number(expParam);
+    if (!Number.isFinite(expSeconds) || expSeconds <= 0) return false;
+    return expSeconds * 1000 - SIGNED_URL_SAFETY_BUFFER_MS <= Date.now();
+  } catch {
+    return false;
+  }
+};
+
+export const clearCanvaMediaSessionCache = (): void => {
+  remoteCanvaMediaCache.clear();
+  clientCanvaMediaInFlight.clear();
+};
+
+export const invalidateCanvaMediaCache = (embedUrl: string): void => {
+  remoteCanvaMediaCache.delete(embedUrl);
+  clientCanvaMediaInFlight.delete(embedUrl);
+  clientCanvaMediaInFlight.delete(`${embedUrl}|fresh`);
+};
+
+export const getCachedCanvaMedia = (embedUrl: string): ResolvedCanvaMedia | null => {
+  const cached = remoteCanvaMediaCache.get(embedUrl);
+  if (cached && cached.expiresAt > Date.now() && !isCanvaSignedUrlExpired(cached.data.mp4Url)) {
+    return cached.data;
+  }
+  remoteCanvaMediaCache.delete(embedUrl);
+  return null;
+};
+
+export const resolveCanvaMedia = async (
+  embedUrl: string,
+  options?: { forceRefresh?: boolean; priority?: boolean }
+): Promise<ResolvedCanvaMedia | null> => {
+  const forceRefresh = Boolean(options?.forceRefresh);
+  const priority = Boolean(options?.priority || forceRefresh);
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+
+  if (forceRefresh) {
+    invalidateCanvaMediaCache(embedUrl);
+  }
+
+  // 1. When online: prefer a fresh/valid HTTPS CDN stream (supports native OS byte-range streaming & low RAM)
+  if (online) {
+    if (!forceRefresh) {
+      const cachedRemote = getCachedCanvaMedia(embedUrl);
+      if (cachedRemote) return cachedRemote;
+    }
+
+    const inFlightKey = forceRefresh ? `${embedUrl}|fresh` : embedUrl;
+    const existing = clientCanvaMediaInFlight.get(inFlightKey);
+    if (existing) return existing;
+
+    const task = runWithResolveSlot(async (): Promise<ResolvedCanvaMedia | null> => {
+      const apiUrl = `/api/canva-video?url=${encodeURIComponent(embedUrl)}${forceRefresh ? '&fresh=1' : ''}`;
+
+      const fetchCanvaApi = async (): Promise<ResolvedCanvaMedia | null> => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller
+          ? setTimeout(() => controller.abort(), API_RESOLVE_TIMEOUT_MS)
+          : null;
+        try {
+          const response = await fetch(apiUrl, {
+            cache: 'no-store',
+            ...(controller ? { signal: controller.signal } : {}),
+          });
+          if (response.ok) {
+            const data = (await response.json()) as Partial<ResolvedCanvaMedia>;
+            if (data && typeof data.mp4Url === 'string' && data.mp4Url) {
+              return {
+                mp4Url: data.mp4Url,
+                posterUrl: typeof data.posterUrl === 'string' ? data.posterUrl : undefined,
+                isOfflineBlob: false,
+              };
+            }
+          }
+        } catch {
+          // Handled by caller retry / offline fallback
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
+        return null;
+      };
+
+      try {
+        let result = await fetchCanvaApi();
+        if (!result && (typeof navigator === 'undefined' || navigator.onLine)) {
+          await new Promise((r) => setTimeout(r, 500));
+          result = await fetchCanvaApi();
+        }
+        if (result) {
+          remoteCanvaMediaCache.set(embedUrl, {
+            data: result,
+            expiresAt: Date.now() + REMOTE_CACHE_TTL_MS,
+          });
+          return result;
+        }
+      } finally {
+        clientCanvaMediaInFlight.delete(inFlightKey);
+      }
+
+      const offlineFallback = await acquireOfflineVideo(embedUrl);
+      if (offlineFallback) {
+        return {
+          mp4Url: offlineFallback.mp4Url,
+          posterUrl: offlineFallback.posterUrl,
+          isOfflineBlob: offlineFallback.isBlobUrl,
+        };
+      }
+      return null;
+    }, priority);
+
+    clientCanvaMediaInFlight.set(inFlightKey, task);
+    return task;
+  }
+
+  // 2. When offline: serve from SW CacheStorage (206 Range) or ref-counted IndexedDB Blob fallback
+  const offline = await acquireOfflineVideo(embedUrl);
+  if (offline) {
+    return {
+      mp4Url: offline.mp4Url,
+      posterUrl: offline.posterUrl,
+      isOfflineBlob: offline.isBlobUrl,
+    };
+  }
+  return null;
+};
+
+const ACTIVE_VIDEO_EVENT = 'joelho:video-activate';
+
+export const VideoLoadErrorFallback: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
+  <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-white/10 shadow-lg flex flex-col items-center justify-center gap-3 p-5 text-center">
+    <p className="text-xs font-medium text-zinc-300 max-w-xs leading-relaxed">
+      Não foi possível carregar este vídeo. Verifique sua conexão e tente novamente.
+    </p>
+    <button
+      type="button"
+      onClick={onRetry}
+      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white text-xs font-extrabold uppercase tracking-wider transition-colors shadow-md shadow-[#FF6A00]/20 cursor-pointer"
+    >
+      <RotateCw className="w-3.5 h-3.5" />
+      <span>TENTAR NOVAMENTE</span>
+    </button>
+  </div>
+);
+
 export const MinimalDirectVideoPlayer: React.FC<{
   src: string;
+  poster?: string;
   title: string;
   loop?: boolean;
-  autoplay?: boolean;
-}> = ({ src, title, loop = true, autoplay = false }) => {
+  onPlayingChange?: (playing: boolean) => void;
+  onResumeCheck?: () => void;
+  onError?: () => void;
+  onRetry?: () => void;
+}> = ({
+  src,
+  poster,
+  title,
+  loop = true,
+  onPlayingChange,
+  onResumeCheck,
+  onError,
+  onRetry,
+}) => {
+  const instanceId = useId();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isPlaying, setIsPlaying] = useState(autoplay);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const savedTimeRef = useRef<number>(0);
+  const suppressErrorRef = useRef<boolean>(false);
+  const stallTimerRef = useRef<number | null>(null);
 
-  const togglePlay = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      video.play().catch(() => {});
+  const [decoderEpoch, setDecoderEpoch] = useState<number>(0);
+  const [isBuffering, setIsBuffering] = useState<boolean>(false);
+  const [hasMediaError, setHasMediaError] = useState<boolean>(false);
+
+  const clearStallTimer = useCallback(() => {
+    if (stallTimerRef.current !== null) {
+      window.clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerLoadError = useCallback(() => {
+    clearStallTimer();
+    setIsBuffering(false);
+    onPlayingChange?.(false);
+    if (onError) {
+      onError();
     } else {
-      video.pause();
+      setHasMediaError(true);
     }
-  };
+  }, [clearStallTimer, onError, onPlayingChange]);
 
-  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const armStallWatchdog = useCallback(() => {
+    clearStallTimer();
+    stallTimerRef.current = window.setTimeout(() => {
+      const v = videoRef.current;
+      if (!v || v.paused || v.ended) return;
+      if (v.readyState < 3 && typeof navigator !== 'undefined' && navigator.onLine) {
+        triggerLoadError();
+      }
+    }, 10000);
+  }, [clearStallTimer, triggerLoadError]);
+
+  const releaseDecoderElement = useCallback(() => {
+    clearStallTimer();
+    setIsBuffering(false);
+    onPlayingChange?.(false);
     const video = videoRef.current;
-    const nextTime = Number(e.target.value);
-    setCurrentTime(nextTime);
     if (video) {
-      video.currentTime = nextTime;
+      suppressErrorRef.current = true;
+      try {
+        savedTimeRef.current = video.currentTime || savedTimeRef.current;
+        if (!video.paused) {
+          video.pause();
+        }
+        video.removeAttribute('src');
+        if (!document.hidden) {
+          video.load();
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
     }
+  }, [clearStallTimer, onPlayingChange]);
+
+  useEffect(() => {
+    setHasMediaError(false);
+    setIsBuffering(false);
+    clearStallTimer();
+    suppressErrorRef.current = false;
+    const video = videoRef.current;
+    if (video) {
+      video.setAttribute('playsinline', 'true');
+      video.setAttribute('webkit-playsinline', 'true');
+    }
+  }, [src, decoderEpoch, clearStallTimer]);
+
+  // Pause other active players when another video starts playing
+  useEffect(() => {
+    const handleOtherActivate = (event: Event) => {
+      const customEvent = event as CustomEvent<string>;
+      if (customEvent.detail === instanceId) return;
+      const video = videoRef.current;
+      if (video && !video.paused) {
+        video.pause();
+      }
+      onPlayingChange?.(false);
+    };
+
+    window.addEventListener(ACTIVE_VIDEO_EVENT, handleOtherActivate);
+    return () => {
+      window.removeEventListener(ACTIVE_VIDEO_EVENT, handleOtherActivate);
+    };
+  }, [instanceId, onPlayingChange]);
+
+  // Pause cleanly when backgrounded (unless native fullscreen) & check expired URLs on resume
+  useEffect(() => {
+    const isVideoFullscreen = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      if (document.fullscreenElement || doc.webkitFullscreenElement) return true;
+      const v = videoRef.current as (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }) | null;
+      return Boolean(v?.webkitDisplayingFullscreen);
+    };
+
+    const handleBackground = () => {
+      if (isVideoFullscreen()) return;
+      const video = videoRef.current;
+      if (video) {
+        savedTimeRef.current = video.currentTime || savedTimeRef.current;
+        if (!video.paused) {
+          video.pause();
+        }
+      }
+      onPlayingChange?.(false);
+    };
+
+    const handleResume = () => {
+      onResumeCheck?.();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        handleBackground();
+      } else {
+        handleResume();
+      }
+    };
+
+    const onPageHide = () => handleBackground();
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        handleResume();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [onPlayingChange, onResumeCheck]);
+
+  // Release decoder immediately on unmount
+  useEffect(() => {
+    return () => {
+      releaseDecoderElement();
+    };
+  }, [releaseDecoderElement]);
+
+  const handleManualRetry = () => {
+    if (onRetry) {
+      onRetry();
+      return;
+    }
+    setHasMediaError(false);
+    suppressErrorRef.current = false;
+    setDecoderEpoch((n) => n + 1);
   };
 
-  const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  if (hasMediaError) {
+    return <VideoLoadErrorFallback onRetry={handleManualRetry} />;
+  }
 
   return (
-    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-lg group select-none">
+    <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10">
       <video
+        key={`${src}-${decoderEpoch}`}
         ref={videoRef}
         src={src}
+        poster={poster || undefined}
         title={title}
         loop={loop}
-        autoPlay={autoplay}
+        controls
         playsInline
-        onClick={togglePlay}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-        onTimeUpdate={() => setCurrentTime(videoRef.current?.currentTime || 0)}
-        onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
-        className="w-full h-full object-contain cursor-pointer"
+        preload="metadata"
+        controlsList="nodownload"
+        onLoadedMetadata={() => {
+          const v = videoRef.current;
+          if (!v) return;
+          if (savedTimeRef.current > 0 && Math.abs(v.currentTime - savedTimeRef.current) > 0.5) {
+            v.currentTime = savedTimeRef.current;
+          }
+        }}
+        onCanPlay={() => {
+          setIsBuffering(false);
+          clearStallTimer();
+        }}
+        onWaiting={() => {
+          if (!videoRef.current?.paused) {
+            setIsBuffering(true);
+            armStallWatchdog();
+          }
+        }}
+        onPlay={() => {
+          window.dispatchEvent(new CustomEvent(ACTIVE_VIDEO_EVENT, { detail: instanceId }));
+          onPlayingChange?.(true);
+          const v = videoRef.current;
+          if (!v) return;
+          if (v.error || v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+            triggerLoadError();
+            return;
+          }
+          if (v.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+            v.load();
+            v.play().catch(() => {});
+          }
+          if (v.readyState < 3) {
+            setIsBuffering(true);
+            armStallWatchdog();
+          }
+        }}
+        onPlaying={() => {
+          setIsBuffering(false);
+          clearStallTimer();
+          onPlayingChange?.(true);
+        }}
+        onPause={() => {
+          setIsBuffering(false);
+          clearStallTimer();
+          onPlayingChange?.(false);
+        }}
+        onEnded={() => {
+          setIsBuffering(false);
+          clearStallTimer();
+          onPlayingChange?.(false);
+        }}
+        onError={(e) => {
+          setIsBuffering(false);
+          clearStallTimer();
+          if (suppressErrorRef.current) return;
+          if (!e.currentTarget.getAttribute('src') || !e.currentTarget.error) return;
+          triggerLoadError();
+        }}
+        onTimeUpdate={() => {
+          if (videoRef.current) {
+            savedTimeRef.current = videoRef.current.currentTime || 0;
+          }
+        }}
+        className="w-full h-full object-contain bg-black"
       />
 
-      {/* Center Play/Pause overlay when paused */}
-      {!isPlaying && (
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-label="Reproduzir vídeo"
-          className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-black/70 hover:bg-[#FF6A00] text-white flex items-center justify-center transition-colors shadow-xl"
-        >
-          <Play className="w-6 h-6 fill-white ml-0.5" />
-        </button>
+      {isBuffering && (
+        <div className="pointer-events-none absolute top-3 right-3 w-7 h-7 rounded-full bg-black/70 border border-white/15 flex items-center justify-center">
+          <div className="w-4 h-4 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
+        </div>
       )}
-
-      {/* Minimal Bottom Bar: ONLY Play/Pause and Chronological Timeline */}
-      <div className="absolute inset-x-0 bottom-0 px-3 py-2.5 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex items-center gap-3">
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-label={isPlaying ? 'Pausar vídeo' : 'Reproduzir vídeo'}
-          className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors shrink-0"
-        >
-          {isPlaying ? <Pause className="w-4 h-4 fill-white" /> : <Play className="w-4 h-4 fill-white" />}
-        </button>
-
-        <input
-          type="range"
-          min={0}
-          max={duration || 100}
-          step={0.1}
-          value={currentTime}
-          onChange={handleSeek}
-          aria-label="Barra cronológica do vídeo"
-          style={{
-            background: `linear-gradient(to right, #10b981 ${progressPercent}%, rgba(255,255,255,0.25) ${progressPercent}%)`,
-          }}
-          className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-emerald-400"
-        />
-      </div>
     </div>
   );
 };
@@ -257,34 +641,109 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onOpenAssistant,
   onNextVideo,
 }) => {
+  const isOnline = useOnlineStatus();
   const [isWatched, setIsWatched] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const retryCountRef = useRef<number>(0);
   const isDirectVideo = isDirectVideoUrl(videoUrl);
   const formattedUrl = getEmbedUrl(videoUrl, loop);
+  const isCanva = isCanvaDesignUrl(formattedUrl);
+  const [resolveNonce, setResolveNonce] = useState(0);
+  const [resolvedCanva, setResolvedCanva] = useState<ResolvedCanvaMedia | null>(() =>
+    isCanva ? getCachedCanvaMedia(formattedUrl) : null
+  );
+  const [canvaResolveDone, setCanvaResolveDone] = useState<boolean>(
+    () => !isCanva || Boolean(getCachedCanvaMedia(formattedUrl))
+  );
 
   useEffect(() => {
-    const sendPlay = () => {
-      if (iframeRef.current && iframeRef.current.contentWindow) {
-        iframeRef.current.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
-          '*'
-        );
-        iframeRef.current.contentWindow.postMessage(
-          JSON.stringify({ method: 'play' }),
-          '*'
-        );
-        if (loop) {
-          iframeRef.current.contentWindow.postMessage(
-            JSON.stringify({ event: 'listening' }),
-            '*'
-          );
-          iframeRef.current.contentWindow.postMessage(
-            JSON.stringify({ method: 'addEventListener', value: 'ended' }),
-            '*'
-          );
+    retryCountRef.current = 0;
+  }, [formattedUrl]);
+
+  useEffect(() => {
+    if (!isCanva) {
+      setResolvedCanva(null);
+      setCanvaResolveDone(true);
+      return;
+    }
+
+    const forceRefresh = resolveNonce > 0;
+    if (!forceRefresh) {
+      const immediate = getCachedCanvaMedia(formattedUrl);
+      if (immediate && isOnline) {
+        setResolvedCanva(immediate);
+        setCanvaResolveDone(true);
+        return;
+      }
+      if (!isOnline && resolvedCanva?.mp4Url && !isCanvaSignedUrlExpired(resolvedCanva.mp4Url)) {
+        return;
+      }
+    }
+
+    let cancelled = false;
+    let acquiredOffline = false;
+    setCanvaResolveDone(false);
+
+    resolveCanvaMedia(formattedUrl, { forceRefresh, priority: true }).then((res) => {
+      if (cancelled) {
+        if (res?.isOfflineBlob) {
+          releaseOfflineVideo(formattedUrl);
         }
+        return;
+      }
+      if (res?.isOfflineBlob) {
+        acquiredOffline = true;
+      }
+      setResolvedCanva(res);
+      setCanvaResolveDone(true);
+    });
+
+    return () => {
+      cancelled = true;
+      if (acquiredOffline) {
+        releaseOfflineVideo(formattedUrl);
       }
     };
+  }, [formattedUrl, isCanva, isOnline, resolveNonce]);
+
+  const handleCanvaPlaybackError = useCallback(() => {
+    if (!isCanva) return;
+    if (isOnline && retryCountRef.current < 2) {
+      retryCountRef.current += 1;
+      invalidateCanvaMediaCache(formattedUrl);
+      setResolvedCanva(null);
+      setCanvaResolveDone(false);
+      setResolveNonce((n) => n + 1);
+      return;
+    }
+    setResolvedCanva(null);
+    setCanvaResolveDone(true);
+  }, [isCanva, isOnline, formattedUrl]);
+
+  const handleResumeCheck = useCallback(() => {
+    if (
+      isCanva &&
+      isOnline &&
+      resolvedCanva &&
+      !resolvedCanva.isOfflineBlob &&
+      isCanvaSignedUrlExpired(resolvedCanva.mp4Url)
+    ) {
+      invalidateCanvaMediaCache(formattedUrl);
+      retryCountRef.current = 0;
+      setResolveNonce((n) => n + 1);
+    }
+  }, [isCanva, isOnline, resolvedCanva, formattedUrl]);
+
+  const handleManualRetry = useCallback(() => {
+    retryCountRef.current = 0;
+    invalidateCanvaMediaCache(formattedUrl);
+    setResolvedCanva(null);
+    setCanvaResolveDone(false);
+    setResolveNonce((n) => n + 1);
+  }, [formattedUrl]);
+
+  useEffect(() => {
+    if (isDirectVideo || isCanva) return;
 
     const handleMessage = (event: MessageEvent) => {
       if (!loop || !iframeRef.current?.contentWindow) return;
@@ -292,7 +751,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
         if (!data) return;
 
-        // Restart only when video ends (state 0 in YouTube or event 'ended' in Vimeo), never when paused (state 2)
         const isYtEnded =
           (data.event === 'onStateChange' && data.info === 0) ||
           (data.event === 'infoDelivery' && data.info?.playerState === 0);
@@ -319,18 +777,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     };
 
     window.addEventListener('message', handleMessage);
-    const timer1 = setTimeout(sendPlay, 300);
-    const timer2 = setTimeout(sendPlay, 800);
-
     return () => {
       window.removeEventListener('message', handleMessage);
-      clearTimeout(timer1);
-      clearTimeout(timer2);
     };
-  }, [formattedUrl, loop]);
+  }, [formattedUrl, loop, isDirectVideo, isCanva]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90">
       <div className="bg-zinc-900 border border-white/10 rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl relative max-h-[90vh] flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-zinc-950/50">
@@ -354,11 +807,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         {/* Video Player Container */}
         <div className="relative w-full aspect-video bg-black shrink-0 overflow-hidden">
           {isDirectVideo && videoUrl ? (
-            <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={loop} autoplay={true} />
+            <MinimalDirectVideoPlayer src={videoUrl} title={title} loop={loop} />
+          ) : isCanva && !canvaResolveDone ? (
+            <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-950 text-zinc-400 gap-2">
+              <div className="w-9 h-9 rounded-full border-2 border-[#FF6A00]/30 border-t-[#FF6A00] animate-spin" />
+              <span className="text-xs">Carregando vídeo...</span>
+            </div>
+          ) : resolvedCanva?.mp4Url ? (
+            <MinimalDirectVideoPlayer
+              src={resolvedCanva.mp4Url}
+              poster={resolvedCanva.posterUrl}
+              title={title}
+              loop={loop}
+              onResumeCheck={handleResumeCheck}
+              onError={handleCanvaPlaybackError}
+              onRetry={handleManualRetry}
+            />
+          ) : isCanva ? (
+            <VideoLoadErrorFallback onRetry={handleManualRetry} />
           ) : formattedUrl ? (
             <iframe
               ref={iframeRef}
-              src={formattedUrl}
+              src={getEmbedUrl(videoUrl, loop, false)}
               title={title}
               className="w-full h-full border-0"
               referrerPolicy="strict-origin-when-cross-origin"
