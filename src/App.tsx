@@ -14,9 +14,33 @@ import { usePWAInstall } from './hooks/usePWAInstall';
 import { clearCanvaMediaSessionCache } from './components/VideoPlayerModal';
 import { releaseAllActiveOfflineVideos } from './utils/offlineStorage';
 
+const SESSION_STATE_KEY = 'joelho_novo_active_session';
+
+function getRestoredDiscardedSession(): { view: ViewMode; card: CardItem | null } {
+  try {
+    const doc = document as Document & { wasDiscarded?: boolean };
+    if (!doc.wasDiscarded) {
+      sessionStorage.removeItem(SESSION_STATE_KEY);
+      return { view: 'welcome', card: null };
+    }
+    const raw = sessionStorage.getItem(SESSION_STATE_KEY);
+    if (!raw) return { view: 'welcome', card: null };
+    const parsed = JSON.parse(raw) as { view?: ViewMode; cardSlug?: string | null };
+    const view = parsed.view || 'welcome';
+    const card = parsed.cardSlug ? APP_CARDS.find((c) => c.slug === parsed.cardSlug) || null : null;
+    if (view === 'card_detail' && !card) {
+      return { view: 'home', card: null };
+    }
+    return { view, card };
+  } catch {
+    return { view: 'welcome', card: null };
+  }
+}
+
 export default function App() {
-  const [currentView, setCurrentView] = useState<ViewMode>('welcome');
-  const [selectedCard, setSelectedCard] = useState<CardItem | null>(null);
+  const [initialSession] = useState(() => getRestoredDiscardedSession());
+  const [currentView, setCurrentView] = useState<ViewMode>(initialSession.view);
+  const [selectedCard, setSelectedCard] = useState<CardItem | null>(initialSession.card);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
   const [sessionEpoch, setSessionEpoch] = useState<number>(0);
   const { isInstalled: isPwaInstalled } = usePWAInstall();
@@ -36,6 +60,11 @@ export default function App() {
     });
     releaseAllActiveOfflineVideos();
     clearCanvaMediaSessionCache();
+    try {
+      sessionStorage.removeItem(SESSION_STATE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
 
     setIsPwaModalOpen(false);
     setSelectedCard(null);
@@ -45,9 +74,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Ensure reopening always starts from the welcome screen like the very first launch
+    try {
+      sessionStorage.setItem(
+        SESSION_STATE_KEY,
+        JSON.stringify({
+          view: currentView,
+          cardSlug: selectedCard?.slug || null,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [currentView, selectedCard]);
+
+  useEffect(() => {
+    // Keep current screen/state when minimized/backgrounded; start on welcome only when closed and reopened
     localStorage.removeItem('joelho_novo_has_started');
-    let pendingFreshReset = false;
 
     const isFullscreenActive = () => {
       const doc = document as Document & { webkitFullscreenElement?: Element | null };
@@ -59,7 +101,6 @@ export default function App() {
 
     const pauseVideosOnLeave = () => {
       if (isFullscreenActive()) return;
-      pendingFreshReset = true;
       document.querySelectorAll('video').forEach((videoEl) => {
         try {
           if (!videoEl.paused) {
@@ -74,9 +115,6 @@ export default function App() {
     const handleVisibilityChange = () => {
       if (document.hidden) {
         pauseVideosOnLeave();
-      } else if (pendingFreshReset) {
-        pendingFreshReset = false;
-        resetToFreshStart();
       }
     };
 
@@ -84,23 +122,14 @@ export default function App() {
       pauseVideosOnLeave();
     };
 
-    const handlePageShow = (event: PageTransitionEvent) => {
-      if (event.persisted || pendingFreshReset) {
-        pendingFreshReset = false;
-        resetToFreshStart();
-      }
-    };
-
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', handlePageHide);
-    window.addEventListener('pageshow', handlePageShow);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
-      window.removeEventListener('pageshow', handlePageShow);
     };
-  }, [resetToFreshStart]);
+  }, []);
 
   const handleStartApp = () => {
     setCurrentView('home');

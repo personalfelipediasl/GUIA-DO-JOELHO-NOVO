@@ -1,4 +1,6 @@
-import { CardItem, Exercise, FAQItem, AssistantQuestion } from '../types';
+import { CardItem, Exercise, FAQItem, WorkoutRoutine } from '../types';
+
+export const PERSONALIZED_COACHING_URL = '#';
 
 export const INTRO_VIDEO_URL =
   'https://www.canva.com/design/DAHZNUPpevg/SQT7by0KZ9IJ5lAIReP-mg/view?embed';
@@ -96,6 +98,15 @@ export const APP_CARDS: CardItem[] = [
     badge: 'FAQ',
     iconName: 'HelpCircle',
     categoryTag: 'Dúvidas'
+  },
+  {
+    id: 11,
+    slug: 'sugestao-de-treino',
+    title: 'SUGESTÃO DE TREINO',
+    subtitle: 'Sugestão prática de treinos apenas de membros inferiores (Treinos A, B e C).',
+    badge: 'TREINOS',
+    iconName: 'Dumbbell',
+    categoryTag: 'Membros Inferiores'
   }
 ];
 
@@ -552,3 +563,50 @@ export const ASSISTANT_FLOWS = {
     { id: 'dia_seguinte', label: 'No dia seguinte' }
   ]
 };
+
+const DEFAULT_WORKOUT_PRESCRIPTION = {
+  sets: '3 séries',
+  reps: '8 a 12 repetições (respeitando a DOR como informação)',
+  rest: '1 minuto de intervalo',
+};
+
+export const WORKOUT_ROUTINES: WorkoutRoutine[] = [
+  {
+    id: 'A',
+    title: 'TREINO A',
+    subtitle: 'Estabilidade, ativação posterior e padrão bilateral em base ampla',
+    exercises: [
+      { exerciseId: 'single-leg-isometric', displayName: 'Single Legs', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'transferencia-peso-guiada', displayName: 'Transferência de peso', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'cadeira-abdutora', displayName: 'Cadeira abdutora', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'stiff', displayName: 'Stiff', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'bulgaro', displayName: 'Búlgaro', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'sumo-barra', displayName: 'Agachamento sumô com barra', ...DEFAULT_WORKOUT_PRESCRIPTION },
+    ],
+  },
+  {
+    id: 'B',
+    title: 'TREINO B',
+    subtitle: 'Estabilidade, controle anterior e fortalecimento de quadríceps',
+    exercises: [
+      { exerciseId: 'single-leg-isometric', displayName: 'Single Legs', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'transferencia-peso-guiada', displayName: 'Transferência de peso', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'sumo', displayName: 'Sumô com halter', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'extensora', displayName: 'Cadeira extensora', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'agachamento-livre', displayName: 'Agachamento livre', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'leg-press', displayName: 'Leg press', ...DEFAULT_WORKOUT_PRESCRIPTION },
+    ],
+  },
+  {
+    id: 'C',
+    title: 'TREINO C',
+    subtitle: 'Ênfase em cadeia posterior, glúteos e proteção articular',
+    exercises: [
+      { exerciseId: 'leg-press', displayName: 'Leg press', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'stiff', displayName: 'Stiff', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'hip-thrust', displayName: 'Elevação Pélvica', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'cadeira-flexora', displayName: 'Cadeira flexora', ...DEFAULT_WORKOUT_PRESCRIPTION },
+      { exerciseId: 'levantamento-terra', displayName: 'Levantamento terra', ...DEFAULT_WORKOUT_PRESCRIPTION },
+    ],
+  },
+];

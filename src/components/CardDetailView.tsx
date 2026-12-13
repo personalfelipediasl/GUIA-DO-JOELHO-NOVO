@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { flushSync } from 'react-dom';
 import { 
   ArrowLeft, Play, ShieldAlert, Sparkles, CheckCircle2, 
-  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity
+  HelpCircle, AlertTriangle, Compass, ChevronDown, Search, Smartphone, Activity,
+  Dumbbell, Clock, Repeat, Layers, ArrowUpRight, Calendar
 } from 'lucide-react';
 import { CardItem, Exercise, ViewMode } from '../types';
 import {
@@ -12,6 +13,8 @@ import {
   FAQ_ITEMS,
   INTRO_VIDEO_URL,
   MASTER_LESSON_VIDEO_URL,
+  WORKOUT_ROUTINES,
+  PERSONALIZED_COACHING_URL,
 } from '../data/appData';
 import {
   VideoPlayerModal,
@@ -376,6 +379,10 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
 
   // Card 7 Interactive Calculator
   const [progressionMetric, setProgressionMetric] = useState<'carga' | 'amplitude' | 'volume' | 'frequencia' | 'velocidade'>('carga');
+
+  // Card 11 (Sugestão de Treino) Filter State
+  const [selectedWorkoutTab, setSelectedWorkoutTab] = useState<'A' | 'B' | 'C'>('A');
+  const allWorkoutExercises = [...EXERCISES_DATABASE, ...SECRET_EXERCISES];
 
   // Lightweight metadata warm (~300B JSON) for Card 1 Intro & Card 4 Master Lesson so playback starts immediately on tap
   useEffect(() => {
@@ -1021,6 +1028,197 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* CARD 11: SUGESTÃO DE TREINO */}
+      {card.slug === 'sugestao-de-treino' && (
+        <div className="space-y-6">
+          {/* Header notice stating this is only a lower-body workout suggestion */}
+          <div className="p-5 rounded-3xl bg-gradient-to-r from-zinc-900 via-[#18110B] to-zinc-900 border border-[#FF6A00]/40 space-y-2 shadow-lg">
+            <div className="flex items-center gap-2">
+              <Dumbbell className="w-5 h-5 text-[#FF6A00] shrink-0" />
+              <span className="text-[10px] font-extrabold text-[#FF6A00] uppercase tracking-widest bg-[#FF6A00]/15 px-2.5 py-0.5 rounded-full border border-[#FF6A00]/30">
+                APENAS MEMBROS INFERIORES
+              </span>
+            </div>
+            <h3 className="text-base font-extrabold text-white font-['Montserrat']">
+              Sugestão de Treino para Membros Inferiores
+            </h3>
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              Aqui está apenas uma sugestão de treino para membros inferiores. Utilize os vídeos de execução abaixo e adapte sempre a carga e a amplitude respeitando os sinais do seu joelho.
+            </p>
+          </div>
+
+          {/* Two Weekly Frequency Highlights */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#FF6A00]/20 via-zinc-900 to-zinc-900 border border-[#FF6A00]/50 shadow-lg shadow-[#FF6A00]/10 space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FF6A00]/20 text-[#FF6A00] border border-[#FF6A00]/40 text-[10px] font-extrabold uppercase tracking-wider">
+                <Calendar className="w-3 h-3" />
+                <span>2x na Semana</span>
+              </div>
+              <p className="text-sm font-extrabold text-white font-['Montserrat'] leading-snug">
+                Se você treina 2 vezes por semana faça o treino <span className="text-[#FF6A00]">A+B</span>
+              </p>
+            </div>
+
+            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/35 via-zinc-900 to-zinc-900 border border-emerald-500/40 shadow-lg shadow-emerald-950/15 space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-extrabold uppercase tracking-wider">
+                <Calendar className="w-3 h-3" />
+                <span>3x na Semana</span>
+              </div>
+              <p className="text-sm font-extrabold text-white font-['Montserrat'] leading-snug">
+                Se você treina 3 vezes por semana faça o treino <span className="text-emerald-400">A+B+C</span>
+              </p>
+            </div>
+          </div>
+
+          {/* Quick Workout Selection Tabs (separate A, B, C) */}
+          <div className="flex rounded-2xl bg-zinc-900 p-1 border border-white/10 gap-1">
+            {([
+              { id: 'A', label: 'Treino A' },
+              { id: 'B', label: 'Treino B' },
+              { id: 'C', label: 'Treino C' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSelectedWorkoutTab(tab.id)}
+                className={`flex-1 py-2.5 px-3 text-xs font-extrabold uppercase tracking-wide rounded-xl whitespace-nowrap transition-all text-center font-['Montserrat'] ${
+                  selectedWorkoutTab === tab.id ? 'bg-[#FF6A00] text-white shadow-md shadow-[#FF6A00]/25' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Selected Workout Routine (TREINO A, TREINO B, or TREINO C) */}
+          <div className="space-y-6">
+            {WORKOUT_ROUTINES.filter(
+              (routine) => routine.id === selectedWorkoutTab
+            ).map((routine) => (
+              <section
+                key={routine.id}
+                className="rounded-3xl bg-zinc-900/90 border border-white/10 overflow-hidden shadow-xl animate-fadeIn"
+              >
+                {/* Workout Header */}
+                <div className="px-5 py-4 bg-gradient-to-r from-[#FF6A00]/20 via-zinc-900 to-zinc-900 border-b border-white/10 flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <h3 className="text-lg font-black text-white font-['Montserrat'] tracking-tight flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#FF6A00] text-white text-xs font-black">
+                        {routine.id}
+                      </span>
+                      <span>{routine.title}</span>
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">{routine.subtitle}</p>
+                  </div>
+                  <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-300 border border-white/10">
+                    {routine.exercises.length} exercícios
+                  </span>
+                </div>
+
+                {/* Exercise List with Embedded Video Window */}
+                <div className="p-4 sm:p-5 space-y-4">
+                  {routine.exercises.map((item, idx) => {
+                    const linkedExercise = allWorkoutExercises.find((e) => e.id === item.exerciseId);
+                    return (
+                      <div
+                        key={`${routine.id}-${item.exerciseId}-${idx}`}
+                        className="p-4 sm:p-5 rounded-2xl bg-zinc-950/90 border border-white/10 hover:border-[#FF6A00]/40 transition-all space-y-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <span className="w-7 h-7 rounded-xl bg-[#FF6A00]/15 border border-[#FF6A00]/30 text-[#FF6A00] font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5 font-['Montserrat']">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <h4 className="text-sm sm:text-base font-extrabold text-white font-['Montserrat'] leading-snug">
+                                {item.displayName}
+                              </h4>
+                              {linkedExercise && linkedExercise.name.toLowerCase() !== item.displayName.toLowerCase() && (
+                                <p className="text-[11px] text-zinc-400 mt-0.5">
+                                  {linkedExercise.name}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {linkedExercise?.videoUrl && (
+                            <span className="text-[10px] font-semibold text-zinc-400 flex items-center gap-1 shrink-0 mt-1">
+                              <Play className="w-3 h-3 text-[#FF6A00] fill-[#FF6A00]" />
+                              Execução
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Prescription: 3 séries, 8 a 12 repetições (respeitando a DOR como informação), 1 min de intervalo */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 border border-white/5 text-zinc-200 font-semibold">
+                            <Layers className="w-3.5 h-3.5 text-[#FF6A00] shrink-0" />
+                            <span>{item.sets}</span>
+                          </div>
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 border border-white/5 text-zinc-200 font-semibold sm:col-span-2">
+                            <Repeat className="w-3.5 h-3.5 text-[#FF6A00] shrink-0" />
+                            <span>{item.reps}</span>
+                          </div>
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 border border-white/5 text-zinc-300 font-semibold sm:col-span-3">
+                            <Clock className="w-3.5 h-3.5 text-[#FF6A00] shrink-0" />
+                            <span>{item.rest}</span>
+                          </div>
+                        </div>
+
+                        {/* Embedded Video Window Ready to Play */}
+                        {linkedExercise?.videoUrl && (
+                          <ExerciseVideoEmbed
+                            key={`${routine.id}-${item.exerciseId}-${idx}`}
+                            videoUrl={linkedExercise.videoUrl}
+                            title={`Vídeo: ${item.displayName}`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+
+          {/* Footer Warning + Highlighted CTA */}
+          <div className="space-y-4 pt-2">
+            <div className="p-4 sm:p-5 rounded-2xl bg-amber-950/30 border border-amber-500/40 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs sm:text-sm text-amber-100 leading-relaxed font-medium">
+                Aqui fica uma sugestão de treino, mas lembre-se de <strong className="text-white font-extrabold">SENTIR SEU CORPO</strong>, se houver dor, não insista no exercício.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-3xl bg-gradient-to-br from-zinc-900 via-[#1D120B] to-zinc-900 border-2 border-[#FF6A00]/60 text-center space-y-4 shadow-xl shadow-[#FF6A00]/15">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6A00]/20 text-[#FF6A00] border border-[#FF6A00]/30 text-[10px] font-extrabold uppercase tracking-widest">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>PRÓXIMO NÍVEL</span>
+              </div>
+              <p className="text-sm sm:text-base font-bold text-white leading-relaxed max-w-xl mx-auto">
+                Chegou a hora de avançar para um próximo nível! Se deseja uma experiência personalizada com atendimento individualizado toque no botão abaixo e venha para nosso time!
+              </p>
+              <div>
+                <a
+                  id="btn-workout-personalized-coaching"
+                  href={PERSONALIZED_COACHING_URL}
+                  target={PERSONALIZED_COACHING_URL.startsWith('http') ? '_blank' : undefined}
+                  rel={PERSONALIZED_COACHING_URL.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  onClick={(e) => {
+                    if (PERSONALIZED_COACHING_URL === '#') {
+                      e.preventDefault();
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#FF6A00] to-[#FF8A00] hover:from-[#FF5500] hover:to-[#FF7700] text-white font-extrabold text-xs sm:text-sm uppercase tracking-wider shadow-xl shadow-[#FF6A00]/30 transition-all"
+                >
+                  <span>quero atendimento personalizado</span>
+                  <ArrowUpRight className="w-4 h-4 shrink-0" />
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       )}

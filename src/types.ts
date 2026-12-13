@@ -78,3 +78,18 @@ export interface ChecklistState {
   notes?: string;
   date?: string;
 }
+
+export interface WorkoutPlanExercise {
+  exerciseId: string;
+  displayName: string;
+  sets: string;
+  reps: string;
+  rest: string;
+}
+
+export interface WorkoutRoutine {
+  id: 'A' | 'B' | 'C';
+  title: string;
+  subtitle: string;
+  exercises: WorkoutPlanExercise[];
+}

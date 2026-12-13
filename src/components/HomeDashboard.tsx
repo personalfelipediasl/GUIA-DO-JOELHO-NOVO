@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { 
   PlayCircle, Smartphone, Brain, Activity, AlertTriangle, 
   ShieldCheck, TrendingUp, Compass, CheckSquare, HelpCircle, 
-  ChevronRight, Search, Sparkles, ArrowUpRight
+  ChevronRight, Search, Sparkles, ArrowUpRight, Dumbbell
 } from 'lucide-react';
-import { APP_CARDS } from '../data/appData';
+import { APP_CARDS, PERSONALIZED_COACHING_URL } from '../data/appData';
 import { CardItem, ViewMode } from '../types';
 
 interface HomeDashboardProps {
@@ -28,6 +28,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onSelectCard, onNa
       case 'Compass': return <Compass {...props} />;
       case 'CheckSquare': return <CheckSquare {...props} />;
       case 'HelpCircle': return <HelpCircle {...props} />;
+      case 'Dumbbell': return <Dumbbell {...props} />;
       default: return <Activity {...props} />;
     }
   };
@@ -192,28 +193,30 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onSelectCard, onNa
         </div>
       </div>
 
-      {/* Card Final Banner (Próximo Passo / Sistema Joelho Novo) */}
-      <div className="mt-8 rounded-3xl bg-gradient-to-r from-zinc-900 via-zinc-950 to-zinc-900 border border-[#FF6A00]/40 p-6 text-center space-y-4 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[#FF6A00]/5 pointer-events-none" />
-        <div className="relative z-10 space-y-2 max-w-lg mx-auto">
-          <span className="text-[10px] font-extrabold tracking-widest text-[#FF6A00] uppercase bg-[#FF6A00]/10 px-3 py-1 rounded-full border border-[#FF6A00]/20">
-            PRÓXIMO PASSO
-          </span>
-          <h3 className="text-base sm:text-lg font-bold text-white font-['Montserrat']">
-            Evolua para um Programa Estruturado
-          </h3>
-          <p className="text-xs text-zinc-300 leading-relaxed">
-            Agora que você aprendeu a interpretar seus treinos, chegou o momento de aplicar esse conhecimento em um programa estruturado.
-          </p>
+      {/* Card Final Banner (Atendimento Personalizado) */}
+      <div className="mt-8 p-6 rounded-3xl bg-gradient-to-br from-zinc-900 via-[#1D120B] to-zinc-900 border-2 border-[#FF6A00]/60 text-center space-y-4 shadow-xl shadow-[#FF6A00]/15">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6A00]/20 text-[#FF6A00] border border-[#FF6A00]/30 text-[10px] font-extrabold uppercase tracking-widest">
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>PRÓXIMO NÍVEL</span>
+        </div>
+        <p className="text-sm sm:text-base font-bold text-white leading-relaxed max-w-xl mx-auto">
+          Chegou a hora de avançar para um próximo nível! Se deseja uma experiência personalizada com atendimento individualizado toque no botão abaixo e venha para nosso time!
+        </p>
+        <div>
           <a
-            href="https://guiadojoelhonovo.com"
-            target="_blank"
-            rel="noopener noreferrer"
             id="btn-home-next-step"
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#FF6A00] hover:bg-[#FF5500] text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-[#FF6A00]/25 transition-all mt-2"
+            href={PERSONALIZED_COACHING_URL}
+            target={PERSONALIZED_COACHING_URL.startsWith('http') ? '_blank' : undefined}
+            rel={PERSONALIZED_COACHING_URL.startsWith('http') ? 'noopener noreferrer' : undefined}
+            onClick={(e) => {
+              if (PERSONALIZED_COACHING_URL === '#') {
+                e.preventDefault();
+              }
+            }}
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#FF6A00] to-[#FF8A00] hover:from-[#FF5500] hover:to-[#FF7700] text-white font-extrabold text-xs sm:text-sm uppercase tracking-wider shadow-xl shadow-[#FF6A00]/30 transition-all"
           >
-            <span>Conhecer o Sistema Joelho Novo</span>
-            <ArrowUpRight className="w-4 h-4" />
+            <span>quero atendimento personalizado</span>
+            <ArrowUpRight className="w-4 h-4 shrink-0" />
           </a>
         </div>
       </div>
