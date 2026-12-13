@@ -59,6 +59,8 @@ export const getEmbedUrl = (rawUrl?: string, loop: boolean = false, autoplay: bo
     'zqyy5h9fl184e9z': 'https://www.canva.com/design/DAHdWHpCrGI/qssmv3_uILgqtuQ7gIAVgw/view?embed',
     'qmw7ibcovhpeihr': 'https://www.canva.com/design/DAHdWLGFEZs/qxjieoccly-RE7l8iOslOA/view?embed',
     'p0zy2ig0nljmt33': 'https://www.canva.com/design/DAHdWcqJ_A4/QWumSleWgKonjXDoxlsO9Q/view?embed',
+    '1yhyoge80exqpzz': 'https://www.canva.com/design/DAHdpQG-b-A/F3PV4lTlfDUU5JIR6z_fhA/watch?embed',
+    'i6so8daaian6q2h': 'https://www.canva.com/design/DAHdpS7a3tk/glGsogWr5hCtI8NRGkQ3vg/watch?embed',
   };
 
   for (const [slug, embedUrl] of Object.entries(canvaShortMap)) {

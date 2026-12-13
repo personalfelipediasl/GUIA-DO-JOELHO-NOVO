@@ -97,6 +97,10 @@ export function getAllOfflineCanvaUrls(): string[] {
     add(ex.videoUrl);
   }
 
+  for (const ex of SECRET_EXERCISES) {
+    add(ex.videoUrl);
+  }
+
   return urls;
 }
 

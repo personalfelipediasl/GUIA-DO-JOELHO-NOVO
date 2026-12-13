@@ -831,7 +831,7 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
         </div>
       )}
 
-      {/* CARD 6: EXERCÍCIOS SECRETOS */}
+      {/* CARD 6: EXERCÍCIOS QUE TRANSFORMAM */}
       {card.slug === 'exercicios-secretos' && (
         <div className="space-y-6">
           <div className="p-5 rounded-3xl bg-gradient-to-r from-zinc-900 via-[#1A120C] to-zinc-900 border border-[#FF6A00]/40 space-y-2">
@@ -839,11 +839,19 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
               ESTABILIDADE & CONTROLE
             </span>
             <h3 className="text-sm font-extrabold text-white font-['Montserrat']">
-              Exercícios Pouco Conhecidos que Protegem o Joelho
+              Exercícios que Transformam e Protegem o Joelho
             </h3>
             <p className="text-xs text-zinc-300 leading-relaxed">
               Estes exercícios trabalham os músculos estabilizadores profundos (Vasto Medial e Glúteo Médio) sem esmagar a cartilagem articular.
             </p>
+            <div className="mt-3 p-3.5 rounded-2xl bg-[#FF6A00]/15 border border-[#FF6A00]/50 space-y-1">
+              <p className="text-xs text-orange-100 leading-relaxed font-semibold">
+                <strong className="text-[#FF6A00] font-extrabold">Estes exercícios podem fazer um diferencial enorme</strong> auxiliando no fortalecimento dos seus joelhos! Recomendo <strong className="text-[#FF6A00] font-extrabold">MUITO</strong> que faça-os no mínimo 1 vez por semana e no máximo 3.
+              </p>
+              <p className="text-xs text-[#FF6A00] font-extrabold">
+                Realize 3 séries de cada, em torno de 15 repetições.
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-6">
@@ -1047,7 +1055,10 @@ export const CardDetailView: React.FC<CardDetailViewProps> = ({
               Sugestão de Treino para Membros Inferiores
             </h3>
             <p className="text-xs text-zinc-300 leading-relaxed">
-              Aqui está apenas uma sugestão de treino para membros inferiores. Utilize os vídeos de execução abaixo e adapte sempre a carga e a amplitude respeitando os sinais do seu joelho.
+              Aqui está apenas uma sugestão de treino para membros inferiores. Utilize os vídeos de execução abaixo e adapte sempre a amplitude respeitando os sinais do seu joelho.
+            </p>
+            <p className="text-xs text-[#FF6A00] font-bold leading-relaxed pt-1">
+              A carga não é mencionada por se tratar de algo individual e por ser uma sugestão de treino.
             </p>
           </div>
 

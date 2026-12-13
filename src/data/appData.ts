@@ -57,9 +57,9 @@ export const APP_CARDS: CardItem[] = [
   {
     id: 6,
     slug: 'exercicios-secretos',
-    title: 'EXERCÍCIOS SECRETOS',
-    subtitle: 'Movimentos pouco conhecidos que desenvolvem estabilidade, controle e blindagem.',
-    badge: 'SECRETO',
+    title: 'EXERCÍCIOS QUE TRANSFORMAM',
+    subtitle: 'Movimentos essenciais que desenvolvem estabilidade, controle e blindagem.',
+    badge: 'TRANSFORMAÇÃO',
     iconName: 'ShieldCheck',
     categoryTag: 'Blindagem'
   },
@@ -168,7 +168,7 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Afaste os pés na largura dos ombros com leve rotação externa (15° a 30°). Empurre o chão por igual com os pés e mantenha o tronco firme.',
     protectedProgression: 'Mantenha amplitude confortável e controle na descida. Só aumente a profundidade ou carga se o joelho permanecer sem dor nas 24h seguintes.',
-    videoUrl: 'https://youtu.be/eYVqm5HJjKQ?is=b-mH1nggGYTTRDGB'
+    videoUrl: 'https://www.canva.com/design/DAHdV5iwaQs/ywWmNu4rR3MwbMqSS4d15Q/view?embed'
   },
   {
     id: 'smith',
@@ -380,7 +380,7 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Fique em um pé só, micro-destrave o joelho (15° de flexão), ative o abdômen e segure a posição por 30 segundos com estabilidade.',
     protectedProgression: 'Aumente a dificuldade fechando os olhos por 15 segundos ou movimentando a outra perna no ar.',
-    videoUrl: 'https://www.youtube.com/embed/8w7sLd3p3q4'
+    videoUrl: 'https://www.canva.com/design/DAHdpS7a3tk/glGsogWr5hCtI8NRGkQ3vg/watch?embed'
   },
   {
     id: 'transferencia-peso',
@@ -393,7 +393,7 @@ export const EXERCISES_DATABASE: Exercise[] = [
     ],
     application: 'Pés afastados, transfira o peso suavemente para um lado dobrando ligeiramente o joelho e empurrando o quadril para trás.',
     protectedProgression: 'Adicione miniband acima dos joelhos para estimular a abdução do glúteo médio.',
-    videoUrl: 'https://www.youtube.com/embed/3m4a3B_1p3Y'
+    videoUrl: 'https://www.canva.com/design/DAHdpQG-b-A/F3PV4lTlfDUU5JIR6z_fhA/watch?embed'
   }
 ];
 
@@ -485,7 +485,7 @@ export const SECRET_EXERCISES: Exercise[] = [
     protectedProgression: 'Adicione leves toques da outra perna à frente, ao lado e atrás (star excursion test).',
     whenToUse: 'No aquecimento de todo treino de inferiores.',
     alternatives: [],
-    videoUrl: 'https://www.youtube.com/embed/8w7sLd3p3q4'
+    videoUrl: 'https://www.canva.com/design/DAHdpS7a3tk/glGsogWr5hCtI8NRGkQ3vg/watch?embed'
   },
   {
     id: 'transferencia-peso-guiada',
@@ -499,7 +499,7 @@ export const SECRET_EXERCISES: Exercise[] = [
     protectedProgression: 'Use uma faixa elástica acima dos joelhos.',
     whenToUse: 'Antes de agachamentos pesados ou Leg Press.',
     alternatives: [],
-    videoUrl: 'https://www.youtube.com/embed/3m4a3B_1p3Y'
+    videoUrl: 'https://www.canva.com/design/DAHdpQG-b-A/F3PV4lTlfDUU5JIR6z_fhA/watch?embed'
   }
 ];
 
