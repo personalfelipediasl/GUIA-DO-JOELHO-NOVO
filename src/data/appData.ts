@@ -1,6 +1,6 @@
 import { CardItem, Exercise, FAQItem, WorkoutRoutine } from '../types';
 
-export const PERSONALIZED_COACHING_URL = '#';
+export const PERSONALIZED_COACHING_URL = 'https://personalfelipedias.com.br';
 
 export const INTRO_VIDEO_URL =
   'https://www.canva.com/design/DAHZNUPpevg/SQT7by0KZ9IJ5lAIReP-mg/view?embed';

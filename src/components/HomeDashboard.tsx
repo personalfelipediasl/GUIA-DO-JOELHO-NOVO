@@ -206,13 +206,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onSelectCard, onNa
           <a
             id="btn-home-next-step"
             href={PERSONALIZED_COACHING_URL}
-            target={PERSONALIZED_COACHING_URL.startsWith('http') ? '_blank' : undefined}
-            rel={PERSONALIZED_COACHING_URL.startsWith('http') ? 'noopener noreferrer' : undefined}
-            onClick={(e) => {
-              if (PERSONALIZED_COACHING_URL === '#') {
-                e.preventDefault();
-              }
-            }}
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#FF6A00] to-[#FF8A00] hover:from-[#FF5500] hover:to-[#FF7700] text-white font-extrabold text-xs sm:text-sm uppercase tracking-wider shadow-xl shadow-[#FF6A00]/30 transition-all"
           >
             <span>quero atendimento personalizado</span>
